@@ -1,58 +1,45 @@
 'use client';
 
-import React, { useEffect, useState, useRef, useMemo } from 'react';
+import React, { useEffect, useState, useRef, useMemo, useCallback } from 'react';
 import Link from 'next/link';
 import { OrderItemDetail, OrderSummary, OrderStatus } from '@/types/domain';
+import {
+  isAudioUnlocked,
+  playOrderChime,
+  unlockAudioContext,
+} from '@/lib/utils/audio';
+import { wakeLockManager } from '@/lib/utils/wakeLock';
+import {
+  DEFAULT_SSE_RECONNECT_MS,
+  createRealtimeSubscription,
+} from '@/lib/utils/realtimeClient';
+import {
+  activateKdsMedia,
+  deriveAudioStatus,
+  deriveWakeLockStatus,
+  getAudioBadgeLabel,
+  getWakeLockBadgeLabel,
+  toggleWakeLockState,
+} from '@/lib/kitchen/kdsControls';
 import { TicketTimer } from './_components/TicketTimer';
-
-// Synthesizes a clean audio chime without external mp3 files
-function playKitchenChime() {
-  try {
-    const AudioContext = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioContext) return;
-    const ctx = new AudioContext();
-
-    const now = ctx.currentTime;
-    const osc1 = ctx.createOscillator();
-    const osc2 = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(587.33, now); // D5
-    osc1.frequency.exponentialRampToValueAtTime(880.0, now + 0.15); // A5
-
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(880.0, now);
-    osc2.frequency.exponentialRampToValueAtTime(1174.66, now + 0.25); // D6
-
-    gain.gain.setValueAtTime(0.3, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
-
-    osc1.connect(gain);
-    osc2.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc1.start(now);
-    osc2.start(now + 0.05);
-    osc1.stop(now + 0.8);
-    osc2.stop(now + 0.8);
-  } catch (e) {
-    console.error('Audio chime error:', e);
-  }
-}
 
 export default function KitchenPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [connected, setConnected] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
-  const soundEnabledRef = useRef<boolean>(true);
+  const [audioUnlocked, setAudioUnlocked] = useState<boolean>(false);
+  const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
+  const [wakeLockSupported, setWakeLockSupported] = useState<boolean>(false);
 
+  const soundEnabledRef = useRef<boolean>(true);
   soundEnabledRef.current = soundEnabled;
 
-  // 1. Initial hydration
-  const fetchOrders = async () => {
+  const wakeLockDesiredRef = useRef<boolean>(true);
+
+  // 1. Initial hydration & reconnect resync
+  const fetchOrders = useCallback(async () => {
     try {
-      const res = await fetch('/api/orders');
+      const res = await fetch('/api/orders', { cache: 'no-store' });
       const data = await res.json();
       if (data.success && Array.isArray(data.orders)) {
         setOrders(data.orders);
@@ -60,65 +47,130 @@ export default function KitchenPage() {
     } catch (err) {
       console.error('Error fetching kitchen orders:', err);
     }
-  };
+  }, []);
+
+  const handleActivateMedia = useCallback(async (playConfirmation = false) => {
+    const result = await activateKdsMedia({
+      unlockAudio: unlockAudioContext,
+      wakeLockDesired: wakeLockDesiredRef.current,
+      isWakeLockActive: () => wakeLockManager.isActive(),
+      requestWakeLock: () => wakeLockManager.request(),
+    });
+    setAudioUnlocked(result.audioUnlocked);
+    setWakeLockActive(result.wakeLockActive);
+    if (playConfirmation && result.audioUnlocked && soundEnabledRef.current) {
+      playOrderChime();
+    }
+  }, []);
+
+  const handleToggleSound = useCallback(async () => {
+    const nextEnabled = !soundEnabledRef.current;
+    setSoundEnabled(nextEnabled);
+    soundEnabledRef.current = nextEnabled;
+    if (nextEnabled) {
+      const unlocked = await unlockAudioContext();
+      setAudioUnlocked(unlocked);
+      if (unlocked) {
+        playOrderChime();
+      }
+    }
+  }, []);
+
+  const handleToggleWakeLock = useCallback(async () => {
+    const result = await toggleWakeLockState(wakeLockActive, wakeLockSupported, {
+      request: () => wakeLockManager.request(),
+      release: () => wakeLockManager.release(),
+    });
+    wakeLockDesiredRef.current = result.desired;
+    setWakeLockActive(result.active);
+  }, [wakeLockActive, wakeLockSupported]);
+
+  // Wake Lock subscription + initial request + first-gesture audio/wakelock activation
+  useEffect(() => {
+    setAudioUnlocked(isAudioUnlocked());
+
+    const unsubscribeWakeLock = wakeLockManager.subscribe((active, supported) => {
+      setWakeLockActive(active);
+      setWakeLockSupported(supported);
+    });
+
+    if (wakeLockManager.isSupported()) {
+      wakeLockManager.request().then((acquired) => {
+        setWakeLockActive(acquired);
+      });
+    }
+
+    const onFirstGesture = () => {
+      handleActivateMedia(false);
+    };
+
+    window.addEventListener('pointerdown', onFirstGesture, { once: true });
+    window.addEventListener('keydown', onFirstGesture, { once: true });
+
+    return () => {
+      unsubscribeWakeLock();
+      window.removeEventListener('pointerdown', onFirstGesture);
+      window.removeEventListener('keydown', onFirstGesture);
+      wakeLockManager.release();
+    };
+  }, [handleActivateMedia]);
 
   useEffect(() => {
     fetchOrders();
 
-    // 2. Real-time SSE connection
-    let es: EventSource | null = null;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    const connectSSE = () => {
-      es = new EventSource('/api/realtime');
-
-      es.onopen = () => setConnected(true);
-      es.onerror = () => {
+    // 2. Real-time SSE connection via shared auto-reconnecting client
+    const subscription = createRealtimeSubscription({
+      url: '/api/realtime',
+      reconnectDelayMs: DEFAULT_SSE_RECONNECT_MS,
+      onOpen: ({ isReconnect }) => {
+        setConnected(true);
+        if (isReconnect) {
+          fetchOrders();
+        }
+      },
+      onError: () => {
         setConnected(false);
-        es?.close();
-        reconnectTimer = setTimeout(connectSSE, 3000);
-      };
-
-      es.addEventListener('ORDER_CREATED', (e: MessageEvent) => {
-        try {
-          const payload = JSON.parse(e.data);
-          const newOrder: OrderSummary = payload.order;
-          if (newOrder) {
-            setOrders((prev) => {
-              if (prev.some((o) => o.id === newOrder.id)) return prev;
-              return [...prev, newOrder];
-            });
-            if (soundEnabledRef.current) {
-              playKitchenChime();
+      },
+      listeners: {
+        ORDER_CREATED: (e: MessageEvent) => {
+          try {
+            const payload = JSON.parse(e.data);
+            const newOrder: OrderSummary = payload.order;
+            if (newOrder) {
+              setOrders((prev) => {
+                if (prev.some((o) => o.id === newOrder.id)) return prev;
+                return [...prev, newOrder];
+              });
+              if (soundEnabledRef.current) {
+                playOrderChime();
+                setAudioUnlocked(isAudioUnlocked());
+              }
             }
+          } catch (err) {
+            console.error('Error parsing ORDER_CREATED:', err);
           }
-        } catch (err) {
-          console.error('Error parsing ORDER_CREATED:', err);
-        }
-      });
-
-      es.addEventListener('ORDER_STATUS_CHANGED', (e: MessageEvent) => {
-        try {
-          const payload = JSON.parse(e.data);
-          const { order_id, new_status } = payload;
-          setOrders((prev) => {
-            if (new_status === 'SERVED' || new_status === 'CANCELLED') {
-              return prev.filter((o) => o.id !== order_id);
-            }
-            return prev.map((o) => (o.id === order_id ? { ...o, status: new_status } : o));
-          });
-        } catch (err) {
-          console.error('Error parsing ORDER_STATUS_CHANGED:', err);
-        }
-      });
-    };
-
-    connectSSE();
+        },
+        ORDER_STATUS_CHANGED: (e: MessageEvent) => {
+          try {
+            const payload = JSON.parse(e.data);
+            const { order_id, new_status } = payload;
+            setOrders((prev) => {
+              if (new_status === 'SERVED' || new_status === 'CANCELLED') {
+                return prev.filter((o) => o.id !== order_id);
+              }
+              return prev.map((o) => (o.id === order_id ? { ...o, status: new_status } : o));
+            });
+          } catch (err) {
+            console.error('Error parsing ORDER_STATUS_CHANGED:', err);
+          }
+        },
+      },
+    });
 
     return () => {
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (es) es.close();
+      subscription.close();
     };
-  }, []);
+  }, [fetchOrders]);
 
   // Status transitions
   const advanceStatus = async (orderId: string, nextStatus: OrderStatus) => {
@@ -146,10 +198,13 @@ export default function KitchenPage() {
   const inPrepOrders = orders.filter((o) => o.status === 'IN_PREP');
   const readyOrders = orders.filter((o) => o.status === 'READY');
 
+  const audioStatus = deriveAudioStatus(soundEnabled, audioUnlocked);
+  const wakeLockStatus = deriveWakeLockStatus(wakeLockSupported, wakeLockActive);
+
   return (
     <div className="min-h-screen bg-[#09090b] text-neutral-100 flex flex-col font-sans select-none">
       {/* Top Bar */}
-      <header className="border-b border-white/[0.08] bg-[#0c0c0e]/95 backdrop-blur-xl px-6 py-4 sticky top-0 z-40 flex items-center justify-between">
+      <header className="border-b border-white/[0.08] bg-[#0c0c0e]/95 backdrop-blur-xl px-6 py-4 sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/"
@@ -168,16 +223,55 @@ export default function KitchenPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {audioStatus === 'blocked' && (
+            <button
+              type="button"
+              onClick={() => handleActivateMedia(true)}
+              className="px-3 py-1.5 rounded-lg text-xs font-mono font-bold bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/40 transition-all flex items-center gap-1.5 animate-pulse"
+              title="El navegador bloquea el sonido hasta tu primera interacción"
+            >
+              <span>🔇</span>
+              <span>Activar audio y pantalla</span>
+            </button>
+          )}
+
           <button
-            onClick={() => setSoundEnabled(!soundEnabled)}
+            type="button"
+            onClick={handleToggleSound}
             className={`px-3 py-1.5 rounded-lg text-xs font-mono border transition-all flex items-center gap-1.5 ${
-              soundEnabled
+              audioStatus === 'ready'
                 ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                : audioStatus === 'blocked'
+                ? 'bg-amber-500/10 text-amber-200 border-amber-500/40'
                 : 'bg-white/[0.04] text-neutral-500 border-white/[0.08]'
             }`}
           >
-            <span>{soundEnabled ? '🔔 Chime Activo' : '🔕 Chime Mudo'}</span>
+            <span>
+              {audioStatus === 'ready' ? '🔔' : audioStatus === 'blocked' ? '⚠️' : '🔕'}{' '}
+              {getAudioBadgeLabel(audioStatus)}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleWakeLock}
+            disabled={!wakeLockSupported}
+            title={
+              wakeLockSupported
+                ? 'Evita que la pantalla de cocina se apague durante el turno'
+                : 'Screen Wake Lock no soportado en este navegador'
+            }
+            className={`px-3 py-1.5 rounded-lg text-xs font-mono border transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed ${
+              wakeLockStatus === 'on'
+                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                : wakeLockStatus === 'off'
+                ? 'bg-white/[0.04] text-neutral-300 hover:text-white border-white/[0.12]'
+                : 'bg-white/[0.03] text-neutral-500 border-white/[0.06]'
+            }`}
+          >
+            <span>{wakeLockStatus === 'on' ? '☀️' : wakeLockStatus === 'off' ? '🌙' : '💤'}</span>
+            <span>{getWakeLockBadgeLabel(wakeLockStatus)}</span>
           </button>
 
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] text-xs font-mono text-neutral-300">
