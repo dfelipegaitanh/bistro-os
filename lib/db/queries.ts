@@ -78,6 +78,7 @@ function mapOrderRow(o: any, items: OrderItemDetail[]): OrderSummary {
     status: o.status,
     combo_discount: Number(o.combo_discount ?? 0),
     total_amount: Number(o.total_amount),
+    served_at: o.served_at ? new Date(o.served_at).toISOString() : null,
     created_at: new Date(o.created_at).toISOString(),
     updated_at: new Date(o.updated_at).toISOString(),
     items,
@@ -229,7 +230,7 @@ export async function fetchFullOrderByIdempotencyKey(
   idempotencyKey: string
 ): Promise<OrderSummary | null> {
   const orderRes = await client.query(
-    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at
+    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at
      FROM orders
      WHERE idempotency_key = $1`,
     [idempotencyKey]
@@ -393,7 +394,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
       `INSERT INTO orders (idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at)
        VALUES ($1, $2, 'PENDING', $3, $4, NOW(), NOW())
        ON CONFLICT (idempotency_key) DO NOTHING
-       RETURNING id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at`,
+       RETURNING id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at`,
       [params.idempotency_key, params.customer_name || null, comboDiscount, orderTotal]
     );
 
@@ -483,7 +484,7 @@ export async function getKitchenOrders(): Promise<OrderSummary[]> {
   const db = await getDb();
 
   const ordersRes = await db.query(`
-    SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at
+    SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at
     FROM orders
     WHERE status IN ('PENDING', 'IN_PREP', 'READY')
     ORDER BY created_at ASC;
@@ -513,7 +514,7 @@ export async function getOrderHistory(limit = 30): Promise<OrderSummary[]> {
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 30)));
 
   const ordersRes = await db.query(
-    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at
+    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at
      FROM orders
      WHERE status IN ('SERVED', 'CANCELLED')
      ORDER BY updated_at DESC
@@ -565,10 +566,17 @@ export async function updateOrderStatus(
   }
 
   await db.transaction(async (tx) => {
-    await tx.query(
-      `UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2`,
-      [newStatus, orderId]
-    );
+    if (newStatus === 'SERVED') {
+      await tx.query(
+        `UPDATE orders SET status = $1, served_at = COALESCE(served_at, NOW()), updated_at = NOW() WHERE id = $2`,
+        [newStatus, orderId]
+      );
+    } else {
+      await tx.query(
+        `UPDATE orders SET status = $1, updated_at = NOW() WHERE id = $2`,
+        [newStatus, orderId]
+      );
+    }
     await tx.query(
       `UPDATE order_items SET status = $1 WHERE order_id = $2`,
       [newStatus, orderId]
@@ -582,7 +590,7 @@ export async function updateOrderStatus(
 export async function fetchFullOrderById(orderId: string): Promise<OrderSummary> {
   const db = await getDb();
   const orderRes = await db.query(
-    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at
+    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at
      FROM orders WHERE id = $1`,
     [orderId]
   );

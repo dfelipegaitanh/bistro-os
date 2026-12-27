@@ -4,6 +4,7 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { shouldRunCatalogSeed } from '../utils/timeRange.ts';
 
 export interface QueryResult<T = any> {
   rows: T[];
@@ -25,7 +26,7 @@ declare global {
   var __dbSchemaVersion: number | undefined;
 }
 
-const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 let cachedClient: DbClient | undefined = globalThis.__dbClientInstance;
 
@@ -162,17 +163,40 @@ async function ensureInitialized(client: DbClient): Promise<void> {
 
       // Idempotent incremental migrations for existing databases (PGlite / Postgres)
       await client.exec(`
+        CREATE TABLE IF NOT EXISTS _schema_meta (
+          key VARCHAR(50) PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS combo_discount DECIMAL(10, 2) NOT NULL DEFAULT 0.00;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS served_at TIMESTAMPTZ;
         ALTER TABLE order_items ADD COLUMN IF NOT EXISTS modifiers JSONB NOT NULL DEFAULT '{"without":[],"extras":[]}'::jsonb;
         ALTER TABLE order_items ADD COLUMN IF NOT EXISTS notes TEXT;
         ALTER TABLE order_items ADD COLUMN IF NOT EXISTS combo_parent_id VARCHAR(100) REFERENCES order_items(id) ON DELETE CASCADE;
         CREATE INDEX IF NOT EXISTS idx_order_items_combo_parent ON order_items(combo_parent_id);
       `);
 
-      // Idempotent catalog sync on schema version bump (uses ON CONFLICT DO UPDATE; safe for orders)
-      const seedPath = path.join(process.cwd(), 'lib', 'db', 'seed.sql');
-      const seedSql = await fs.readFile(seedPath, 'utf-8');
-      await client.exec(seedSql);
+      // Persistent schema version guard: only run catalog seed on first boot or version bump
+      // so restarting Node never overwrites prices or 86/agotado state edited in /admin.
+      const metaRes = await client.query<{ value: string }>(
+        `SELECT value FROM _schema_meta WHERE key = 'schema_version'`
+      );
+      const storedVersion = metaRes.rows[0]?.value ?? null;
+
+      if (shouldRunCatalogSeed(storedVersion, CURRENT_SCHEMA_VERSION)) {
+        const seedPath = path.join(process.cwd(), 'lib', 'db', 'seed.sql');
+        const seedSql = await fs.readFile(seedPath, 'utf-8');
+        await client.exec(seedSql);
+
+        await client.query(
+          `INSERT INTO _schema_meta (key, value, updated_at)
+           VALUES ('schema_version', $1, NOW())
+           ON CONFLICT (key) DO UPDATE SET
+             value = EXCLUDED.value,
+             updated_at = NOW()`,
+          [String(CURRENT_SCHEMA_VERSION)]
+        );
+      }
 
       globalThis.__dbSchemaVersion = CURRENT_SCHEMA_VERSION;
     } catch (err) {

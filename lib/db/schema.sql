@@ -3,6 +3,13 @@
 -- File: lib/db/schema.sql
 -- ============================================================================
 
+-- 0. SCHEMA METADATA (Control persistente de versión y migraciones)
+CREATE TABLE IF NOT EXISTS _schema_meta (
+    key VARCHAR(50) PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 1. MENU CATEGORIES (Categorías de Platos)
 CREATE TABLE IF NOT EXISTS categories (
     id VARCHAR(50) PRIMARY KEY,
@@ -35,6 +42,7 @@ CREATE TABLE IF NOT EXISTS orders (
         CHECK (status IN ('PENDING', 'IN_PREP', 'READY', 'SERVED', 'CANCELLED')),
     combo_discount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (combo_discount >= 0),
     total_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (total_amount >= 0),
+    served_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

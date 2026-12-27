@@ -63,6 +63,7 @@ export interface OrderSummary {
   combo_discount?: number;
   total_amount: number;
   items: OrderItemDetail[];
+  served_at?: string | null;
   created_at: string;
   updated_at: string;
 }
