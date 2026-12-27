@@ -5,12 +5,18 @@ import path from 'node:path';
 import type { CategoryWithProducts, Product } from '../types/domain.ts';
 import {
   COMBO_DISCOUNT_CAD,
+  INITIAL_IDEMPOTENCY_STATE,
   buildComboOptions,
   buildOrderItemsPayload,
   buildProductsById,
   computeCartTotals,
   computeMainComboStats,
+  ensureIdempotencyKey,
   isMainDish,
+  onCartMutated,
+  onOrderSubmissionError,
+  reconcileCartWithCatalog,
+  resetIdempotencySession,
   validateComboChildren,
 } from '../lib/kiosk/cart.ts';
 import type { CartEntry, ComboItemConfig, ItemModifiers } from '../lib/kiosk/cart.ts';
@@ -391,4 +397,171 @@ test('isMainDish, computeMainComboStats, and buildOrderItemsPayload stay consist
     product_id: 'pizza-pepperoni-doble',
     quantity: 1,
   });
+});
+
+test('reconcileCartWithCatalog refreshes live prices/metadata and avoids unnecessary mutations when unchanged', () => {
+  const categories = parseSeedCatalog();
+  const productsById = buildProductsById(categories);
+  const comboOptions = buildComboOptions(categories);
+  const burger = productsById.get('bogotana-clasica')!;
+
+  const cart = new Map<string, CartEntry>([
+    [burger.id, { product: { ...burger }, quantity: 1 }],
+  ]);
+
+  // No-op when catalog matches cart entry
+  const noChange = reconcileCartWithCatalog(cart, new Map(), productsById, comboOptions);
+  assert.equal(noChange.changed, false);
+  assert.equal(noChange.nextCart, cart);
+  assert.deepEqual(noChange.unavailableProductIds, []);
+  assert.deepEqual(noChange.unavailableComboRefs, []);
+  assert.deepEqual(noChange.priceChangedProductIds, []);
+
+  // Live catalog update changes price and name
+  const updatedCatalog = new Map(productsById);
+  updatedCatalog.set(burger.id, {
+    ...burger,
+    name: 'La Bogotana Clásica 3.0',
+    base_price: 18.25,
+    image_url: '/images/products/bogotana-v3.jpeg',
+  });
+
+  const reconciled = reconcileCartWithCatalog(cart, new Map(), updatedCatalog, comboOptions);
+  assert.equal(reconciled.changed, true);
+  assert.deepEqual(reconciled.priceChangedProductIds, [burger.id]);
+  assert.deepEqual(reconciled.unavailableProductIds, []);
+  assert.equal(reconciled.nextCart.get(burger.id)?.product.base_price, 18.25);
+  assert.equal(reconciled.nextCart.get(burger.id)?.product.name, 'La Bogotana Clásica 3.0');
+  assert.equal(
+    reconciled.nextCart.get(burger.id)?.product.image_url,
+    '/images/products/bogotana-v3.jpeg'
+  );
+
+  // Second pass against the updated cart is stable (no infinite loop)
+  const secondPass = reconcileCartWithCatalog(
+    reconciled.nextCart,
+    new Map(),
+    updatedCatalog,
+    comboOptions
+  );
+  assert.equal(secondPass.changed, false);
+  assert.equal(secondPass.nextCart, reconciled.nextCart);
+});
+
+test('reconcileCartWithCatalog detects sold-out main items and sold-out combo sides/drinks, and recovers when restocked', () => {
+  const categories = parseSeedCatalog();
+  const productsById = buildProductsById(categories);
+  const burger = productsById.get('bogotana-clasica')!;
+  const dog = productsById.get('callejero-monumental')!;
+
+  const cart = new Map<string, CartEntry>([
+    [burger.id, { product: { ...burger }, quantity: 2 }],
+    [dog.id, { product: { ...dog }, quantity: 1 }],
+  ]);
+  const combos = new Map<string, ComboItemConfig[]>([
+    [
+      burger.id,
+      [
+        { sideId: 'papas-rusticas', drinkId: 'gaseosa-postobon' },
+        { sideId: 'yucas-crocantes', drinkId: 'limonada-panela' },
+      ],
+    ],
+  ]);
+
+  // Simulate /admin marking dog as 86 (removed from GET /api/menu) and limonada-panela as 86
+  const updatedCategories = categories.map((cat) => ({
+    ...cat,
+    products: cat.products.filter(
+      (p) => p.id !== dog.id && p.id !== 'limonada-panela'
+    ),
+  }));
+  const liveProductsById = buildProductsById(updatedCategories);
+  const liveComboOptions = buildComboOptions(updatedCategories);
+
+  const result = reconcileCartWithCatalog(cart, combos, liveProductsById, liveComboOptions);
+  assert.equal(result.changed, true);
+  assert.deepEqual(result.unavailableProductIds, [dog.id]);
+  assert.equal(result.nextCart.get(dog.id)?.product.is_available, false);
+  assert.deepEqual(result.unavailableComboRefs, [
+    {
+      productId: burger.id,
+      comboIndex: 1,
+      field: 'drinkId',
+      missingId: 'limonada-panela',
+    },
+  ]);
+
+  // Also detects explicitly is_available === false even if product stays in productsById
+  const explicitUnavailable = new Map(liveProductsById);
+  explicitUnavailable.set(burger.id, { ...burger, is_available: false });
+  const explicitResult = reconcileCartWithCatalog(cart, combos, explicitUnavailable, liveComboOptions);
+  assert.deepEqual(explicitResult.unavailableProductIds, [burger.id, dog.id]);
+
+  // Restocking dog restores is_available = true and clears unavailableProductIds
+  const restocked = reconcileCartWithCatalog(
+    result.nextCart,
+    new Map([[burger.id, [{ sideId: 'papas-rusticas', drinkId: 'gaseosa-postobon' }]]]),
+    productsById,
+    buildComboOptions(categories)
+  );
+  assert.equal(restocked.changed, true);
+  assert.deepEqual(restocked.unavailableProductIds, []);
+  assert.deepEqual(restocked.unavailableComboRefs, []);
+  assert.equal(restocked.nextCart.get(dog.id)?.product.is_available, true);
+});
+
+test('idempotency key session matrix: persists across retries/5xx/network errors and rotates on post-400 cart edit or reset', () => {
+  let counter = 0;
+  const gen = () => `uuid-${++counter}`;
+
+  // 1. Empty initial state -> adding first item generates uuid-1
+  let state = INITIAL_IDEMPOTENCY_STATE;
+  assert.equal(state.key, null);
+
+  state = onCartMutated(state, 1, gen);
+  assert.equal(state.key, 'uuid-1');
+  assert.equal(state.rotateOnNextCartEdit, false);
+
+  // 2. Adding more items or editing before any 400 keeps uuid-1
+  state = onCartMutated(state, 2, gen);
+  assert.equal(state.key, 'uuid-1');
+
+  // 3. ensureIdempotencyKey returns identical uuid-1 (double-click safe)
+  const ensured1 = ensureIdempotencyKey(state, gen);
+  assert.equal(ensured1.key, 'uuid-1');
+  state = ensured1.state;
+
+  // 4. Network drop (null), timeout (408), rate limit (429), and 5xx preserve uuid-1
+  for (const status of [null, 408, 429, 500, 502, 503]) {
+    state = onOrderSubmissionError(state, status);
+    assert.equal(state.key, 'uuid-1');
+    assert.equal(state.rotateOnNextCartEdit, false);
+    assert.equal(ensureIdempotencyKey(state, gen).key, 'uuid-1');
+  }
+
+  // 5. Definitive 400 flags rotation; next cart edit rotates to uuid-2
+  state = onOrderSubmissionError(state, 400);
+  assert.equal(state.key, 'uuid-1');
+  assert.equal(state.rotateOnNextCartEdit, true);
+
+  state = onCartMutated(state, 1, gen);
+  assert.equal(state.key, 'uuid-2');
+  assert.equal(state.rotateOnNextCartEdit, false);
+
+  // Subsequent edit after rotation preserves uuid-2
+  state = onCartMutated(state, 2, gen);
+  assert.equal(state.key, 'uuid-2');
+
+  // 6. Emptying cart clears key to null; next item gets uuid-3
+  state = onCartMutated(state, 0, gen);
+  assert.equal(state.key, null);
+  state = onCartMutated(state, 1, gen);
+  assert.equal(state.key, 'uuid-3');
+
+  // 7. resetIdempotencySession clears key; ensureIdempotencyKey on null generates uuid-4
+  state = resetIdempotencySession();
+  assert.equal(state.key, null);
+  const ensuredFromEmpty = ensureIdempotencyKey(state, gen);
+  assert.equal(ensuredFromEmpty.key, 'uuid-4');
+  assert.equal(ensuredFromEmpty.state.key, 'uuid-4');
 });

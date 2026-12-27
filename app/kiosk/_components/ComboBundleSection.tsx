@@ -5,6 +5,7 @@ import {
   COMBO_DISCOUNT_CAD,
   ComboItemConfig,
   ComboOption,
+  UnavailableComboRef,
 } from '@/lib/kiosk/cart';
 import { SwapPickerTarget } from '../_hooks/useKioskCart';
 
@@ -15,6 +16,7 @@ interface SwapPickerFieldProps {
   dropdownWidthClass: string;
   options: ComboOption[];
   selectedOption: ComboOption;
+  isUnavailable?: boolean;
   isOpen: boolean;
   onToggle: () => void;
   onSelect: (optionId: string) => void;
@@ -27,6 +29,7 @@ function SwapPickerField({
   dropdownWidthClass,
   options,
   selectedOption,
+  isUnavailable = false,
   isOpen,
   onToggle,
   onSelect,
@@ -43,7 +46,11 @@ function SwapPickerField({
           type="button"
           disabled={isDisabled}
           onClick={onToggle}
-          className="text-[11px] font-medium text-white hover:text-amber-300 flex items-center gap-1.5 bg-[#1a1a24] hover:bg-[#222230] px-2.5 py-1 rounded-lg border border-white/[0.08] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          className={`text-[11px] font-medium flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
+            isUnavailable
+              ? 'bg-red-950/60 hover:bg-red-900/60 text-red-200 border-red-500/60'
+              : 'text-white hover:text-amber-300 bg-[#1a1a24] hover:bg-[#222230] border-white/[0.08]'
+          }`}
         >
           <span className="truncate max-w-[170px]">{selectedOption.name}</span>
           {selectedOption.delta > 0 && (
@@ -95,6 +102,7 @@ interface ComboBundleSectionProps {
   availableDrinks: ComboOption[];
   baseComboPrice: number;
   isComboAvailable: boolean;
+  unavailableComboRefs?: UnavailableComboRef[];
   openSwapPicker: SwapPickerTarget | null;
   onAddCombo: (productId: string) => void;
   onRemoveCombo: (productId: string, comboIndex: number) => void;
@@ -117,6 +125,7 @@ export function ComboBundleSection({
   availableDrinks,
   baseComboPrice,
   isComboAvailable,
+  unavailableComboRefs = [],
   openSwapPicker,
   onAddCombo,
   onRemoveCombo,
@@ -197,24 +206,30 @@ export function ComboBundleSection({
 
         <div className="space-y-2">
           {combos.map((c, idx) => {
-            const currentSide: ComboOption =
-              availableSides.find((s) => s.id === c.sideId) ||
-              availableSides[0] || {
-                id: c.sideId,
-                name: 'No disponible',
-                basePrice: 0,
-                delta: 0,
-                icon: '⚠️',
-              };
-            const currentDrink: ComboOption =
-              availableDrinks.find((d) => d.id === c.drinkId) ||
-              availableDrinks[0] || {
-                id: c.drinkId,
-                name: 'No disponible',
-                basePrice: 0,
-                delta: 0,
-                icon: '⚠️',
-              };
+            const matchedSide = availableSides.find((s) => s.id === c.sideId);
+            const matchedDrink = availableDrinks.find((d) => d.id === c.drinkId);
+            const isSideMissing =
+              !matchedSide ||
+              unavailableComboRefs.some((r) => r.comboIndex === idx && r.field === 'sideId');
+            const isDrinkMissing =
+              !matchedDrink ||
+              unavailableComboRefs.some((r) => r.comboIndex === idx && r.field === 'drinkId');
+            const hasSlotUnavailable = isSideMissing || isDrinkMissing;
+
+            const currentSide: ComboOption = matchedSide || {
+              id: c.sideId,
+              name: availableSides.length > 0 ? 'Agotado — elige otro' : 'Sin disponibles',
+              basePrice: 0,
+              delta: 0,
+              icon: '⚠️',
+            };
+            const currentDrink: ComboOption = matchedDrink || {
+              id: c.drinkId,
+              name: availableDrinks.length > 0 ? 'Agotado — elige otra' : 'Sin disponibles',
+              basePrice: 0,
+              delta: 0,
+              icon: '⚠️',
+            };
             const isSideOpen =
               openSwapPicker?.productId === productId &&
               openSwapPicker.comboIndex === idx &&
@@ -227,7 +242,11 @@ export function ComboBundleSection({
             return (
               <div
                 key={idx}
-                className="bg-[#14141c] border border-white/[0.08] rounded-xl p-2.5 space-y-2"
+                className={`rounded-xl p-2.5 space-y-2 border ${
+                  hasSlotUnavailable
+                    ? 'bg-red-950/25 border-red-500/50'
+                    : 'bg-[#14141c] border-white/[0.08]'
+                }`}
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-mono text-[11px] text-amber-300 font-bold">
@@ -242,6 +261,12 @@ export function ComboBundleSection({
                   </button>
                 </div>
 
+                {hasSlotUnavailable && (
+                  <p className="text-[10px] font-mono text-red-300">
+                    ⚠️ Un componente del combo se agotó. Cámbialo o quita el combo para continuar.
+                  </p>
+                )}
+
                 <SwapPickerField
                   label="Acompañamiento"
                   icon="🍟"
@@ -249,6 +274,7 @@ export function ComboBundleSection({
                   dropdownWidthClass="w-64"
                   options={availableSides}
                   selectedOption={currentSide}
+                  isUnavailable={isSideMissing}
                   isOpen={isSideOpen}
                   onToggle={() =>
                     onSetSwapPicker(
@@ -268,6 +294,7 @@ export function ComboBundleSection({
                   dropdownWidthClass="w-72"
                   options={availableDrinks}
                   selectedOption={currentDrink}
+                  isUnavailable={isDrinkMissing}
                   isOpen={isDrinkOpen}
                   onToggle={() =>
                     onSetSwapPicker(

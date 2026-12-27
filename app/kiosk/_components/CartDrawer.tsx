@@ -8,6 +8,7 @@ import {
   ComboItemConfig,
   ComboOption,
   ItemModifiers,
+  UnavailableComboRef,
   isMainDish,
 } from '@/lib/kiosk/cart';
 import { SwapPickerTarget } from '../_hooks/useKioskCart';
@@ -21,6 +22,13 @@ interface CartDrawerProps {
   availableDrinks: ComboOption[];
   baseComboPrice: number;
   isComboAvailable: boolean;
+  unavailableProductIds?: string[];
+  unavailableComboRefs?: UnavailableComboRef[];
+  hasUnavailableItems?: boolean;
+  priceChangedCount?: number;
+  checkoutError?: string | null;
+  onDismissError?: () => void;
+  onDismissPriceNotice?: () => void;
   itemModifiers: Map<string, ItemModifiers>;
   customizingProductId: string | null;
   openSwapPicker: SwapPickerTarget | null;
@@ -60,6 +68,13 @@ export function CartDrawer({
   availableDrinks,
   baseComboPrice,
   isComboAvailable,
+  unavailableProductIds = [],
+  unavailableComboRefs = [],
+  hasUnavailableItems = false,
+  priceChangedCount = 0,
+  checkoutError = null,
+  onDismissError,
+  onDismissPriceNotice,
   itemModifiers,
   customizingProductId,
   openSwapPicker,
@@ -87,6 +102,7 @@ export function CartDrawer({
   if (!isOpen) return null;
 
   const { totalItems, subtotalAmount, totalComboDiscount, totalAmount } = totals;
+  const unavailableProductSet = new Set(unavailableProductIds);
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -136,6 +152,53 @@ export function CartDrawer({
 
           {/* Drawer Items List */}
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+            {hasUnavailableItems && (
+              <div className="p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-red-200 text-xs flex items-start gap-2.5">
+                <span className="text-base leading-none mt-0.5">⚠️</span>
+                <div>
+                  <p className="font-bold text-red-100">Productos agotados en tu pedido</p>
+                  <p className="text-[11px] text-red-200/80 mt-0.5">
+                    Quita los platos marcados como agotados o cambia el acompañamiento/bebida del
+                    combo para confirmar tu orden.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {checkoutError && (
+              <div className="p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-red-200 text-xs flex items-start justify-between gap-2">
+                <span>{checkoutError}</span>
+                {onDismissError && (
+                  <button
+                    type="button"
+                    onClick={onDismissError}
+                    className="text-red-300 hover:text-white font-bold px-1"
+                    aria-label="Cerrar aviso de error"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            )}
+
+            {priceChangedCount > 0 && !hasUnavailableItems && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs flex items-center justify-between gap-2">
+                <span>
+                  ℹ️ El menú se actualizó en vivo y ajustamos el total con los precios vigentes.
+                </span>
+                {onDismissPriceNotice && (
+                  <button
+                    type="button"
+                    onClick={onDismissPriceNotice}
+                    className="text-amber-300 hover:text-white font-bold px-1"
+                    aria-label="Cerrar aviso de precio"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+            )}
+
             {cart.size === 0 ? (
               <div className="h-64 flex flex-col items-center justify-center text-center space-y-2 text-neutral-500">
                 <span className="text-4xl">🍽️</span>
@@ -157,6 +220,10 @@ export function CartDrawer({
                   availableDrinks={availableDrinks}
                   baseComboPrice={baseComboPrice}
                   isComboAvailable={isComboAvailable}
+                  isUnavailable={unavailableProductSet.has(product.id)}
+                  unavailableComboRefs={unavailableComboRefs.filter(
+                    (ref) => ref.productId === product.id
+                  )}
                   modifiers={itemModifiers.get(product.id) || { without: [], extras: [] }}
                   isCustomizing={customizingProductId === product.id}
                   openSwapPicker={openSwapPicker}
@@ -222,8 +289,8 @@ export function CartDrawer({
 
                 <button
                   onClick={onConfirmOrder}
-                  disabled={submitting}
-                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-bold text-sm tracking-wide shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                  disabled={submitting || hasUnavailableItems}
+                  className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-bold text-sm tracking-wide shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {submitting ? (
                     <span>Generando Ticket en Cocina...</span>

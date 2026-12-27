@@ -1,14 +1,22 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { Product } from '@/types/domain';
 import {
   CartEntry,
   ComboItemConfig,
   ComboOptionsBundle,
+  INITIAL_IDEMPOTENCY_STATE,
+  IdempotencySessionState,
   ItemModifiers,
+  ReconcileResult,
   computeCartTotals,
   computeMainComboStats,
+  ensureIdempotencyKey,
+  onCartMutated,
+  onOrderSubmissionError,
+  reconcileCartWithCatalog,
+  resetIdempotencySession,
 } from '@/lib/kiosk/cart';
 
 export interface SwapPickerTarget {
@@ -22,48 +30,108 @@ export interface UseKioskCartOptions {
   comboOptions?: ComboOptionsBundle;
 }
 
-/** Manages kiosk cart items, per-unit combo slots, ingredient modifiers, and derived CAD totals. */
+function generateIdempotencyUuid(): string {
+  return crypto.randomUUID();
+}
+
+const EMPTY_COMBO_OPTIONS: ComboOptionsBundle = {
+  sides: [],
+  drinks: [],
+  defaultCombo: null,
+  baseComboPrice: 0,
+  isComboAvailable: false,
+};
+
+/** Manages kiosk cart items, per-unit combo slots, ingredient modifiers, idempotency key, and catalog reconciliation. */
 export function useKioskCart(options: UseKioskCartOptions = {}) {
   const { productsById, comboOptions } = options;
   const defaultCombo = comboOptions?.defaultCombo ?? null;
   const isComboAvailable = comboOptions?.isComboAvailable ?? false;
+
   const [cart, setCart] = useState<Map<string, CartEntry>>(new Map());
   const [itemModifiers, setItemModifiers] = useState<Map<string, ItemModifiers>>(new Map());
   const [combosByProduct, setCombosByProduct] = useState<Map<string, ComboItemConfig[]>>(new Map());
   const [customizingProductId, setCustomizingProductId] = useState<string | null>(null);
   const [openSwapPicker, setOpenSwapPicker] = useState<SwapPickerTarget | null>(null);
+  const [orderIdempotencyKey, setOrderIdempotencyKey] = useState<string | null>(null);
+  const [priceChangedProductIds, setPriceChangedProductIds] = useState<string[]>([]);
 
-  const addToCart = useCallback((product: Product) => {
-    setCart((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(product.id);
-      next.set(product.id, {
-        product,
-        quantity: existing ? existing.quantity + 1 : 1,
-      });
-      return next;
-    });
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
+
+  const combosRef = useRef(combosByProduct);
+  combosRef.current = combosByProduct;
+
+  const idempotencyRef = useRef<IdempotencySessionState>(INITIAL_IDEMPOTENCY_STATE);
+
+  const updateIdempotencyState = useCallback(
+    (updater: (prev: IdempotencySessionState) => IdempotencySessionState) => {
+      const next = updater(idempotencyRef.current);
+      idempotencyRef.current = next;
+      setOrderIdempotencyKey(next.key);
+    },
+    []
+  );
+
+  const getOrCreateIdempotencyKey = useCallback((): string => {
+    const { state, key } = ensureIdempotencyKey(idempotencyRef.current, generateIdempotencyUuid);
+    idempotencyRef.current = state;
+    setOrderIdempotencyKey(state.key);
+    return key;
   }, []);
 
-  const removeFromCart = useCallback((productId: string) => {
-    setCart((prev) => {
-      const next = new Map(prev);
-      const existing = next.get(productId);
-      if (!existing) return next;
+  const markOrderSubmitError = useCallback(
+    (httpStatus: number | null) => {
+      updateIdempotencyState((prev) => onOrderSubmissionError(prev, httpStatus));
+    },
+    [updateIdempotencyState]
+  );
 
-      if (existing.quantity > 1) {
-        const newQty = existing.quantity - 1;
-        next.set(productId, { product: existing.product, quantity: newQty });
+  const dismissPriceChangeNotice = useCallback(() => {
+    setPriceChangedProductIds([]);
+  }, []);
 
-        setCombosByProduct((cPrev) => {
-          const currentCombos = cPrev.get(productId);
-          if (!currentCombos || currentCombos.length <= newQty) return cPrev;
-          const cNext = new Map(cPrev);
-          cNext.set(productId, currentCombos.slice(0, newQty));
-          return cNext;
+  const addToCart = useCallback(
+    (product: Product) => {
+      setCart((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(product.id);
+        next.set(product.id, {
+          product,
+          quantity: existing ? existing.quantity + 1 : 1,
         });
-      } else {
-        next.delete(productId);
+        return next;
+      });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size + 1, generateIdempotencyUuid)
+      );
+    },
+    [updateIdempotencyState]
+  );
+
+  const removeFromCart = useCallback(
+    (productId: string) => {
+      const currentEntry = cartRef.current.get(productId);
+      if (!currentEntry) return;
+
+      const willDeleteEntry = currentEntry.quantity <= 1;
+      const nextSize = willDeleteEntry ? Math.max(0, cartRef.current.size - 1) : cartRef.current.size;
+
+      setCart((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(productId);
+        if (!existing) return next;
+
+        if (existing.quantity > 1) {
+          const newQty = existing.quantity - 1;
+          next.set(productId, { product: existing.product, quantity: newQty });
+        } else {
+          next.delete(productId);
+        }
+        return next;
+      });
+
+      if (willDeleteEntry) {
         setCombosByProduct((cPrev) => {
           if (!cPrev.has(productId)) return cPrev;
           const cNext = new Map(cPrev);
@@ -76,29 +144,51 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
           mNext.delete(productId);
           return mNext;
         });
+        setOpenSwapPicker((prev) => (prev?.productId === productId ? null : prev));
+      } else {
+        const newQty = currentEntry.quantity - 1;
+        setCombosByProduct((cPrev) => {
+          const currentCombos = cPrev.get(productId);
+          if (!currentCombos || currentCombos.length <= newQty) return cPrev;
+          const cNext = new Map(cPrev);
+          cNext.set(productId, currentCombos.slice(0, newQty));
+          return cNext;
+        });
       }
-      return next;
-    });
-  }, []);
 
-  const deleteFromCart = useCallback((productId: string) => {
-    setCart((prev) => {
-      const next = new Map(prev);
-      next.delete(productId);
-      return next;
-    });
-    setItemModifiers((prev) => {
-      const next = new Map(prev);
-      next.delete(productId);
-      return next;
-    });
-    setCombosByProduct((prev) => {
-      const next = new Map(prev);
-      next.delete(productId);
-      return next;
-    });
-    setOpenSwapPicker((prev) => (prev?.productId === productId ? null : prev));
-  }, []);
+      updateIdempotencyState((prev) => onCartMutated(prev, nextSize, generateIdempotencyUuid));
+    },
+    [updateIdempotencyState]
+  );
+
+  const deleteFromCart = useCallback(
+    (productId: string) => {
+      const existed = cartRef.current.has(productId);
+      const nextSize = existed ? Math.max(0, cartRef.current.size - 1) : cartRef.current.size;
+
+      setCart((prev) => {
+        const next = new Map(prev);
+        next.delete(productId);
+        return next;
+      });
+      setItemModifiers((prev) => {
+        const next = new Map(prev);
+        next.delete(productId);
+        return next;
+      });
+      setCombosByProduct((prev) => {
+        const next = new Map(prev);
+        next.delete(productId);
+        return next;
+      });
+      setOpenSwapPicker((prev) => (prev?.productId === productId ? null : prev));
+
+      if (existed) {
+        updateIdempotencyState((prev) => onCartMutated(prev, nextSize, generateIdempotencyUuid));
+      }
+    },
+    [updateIdempotencyState]
+  );
 
   const clearAll = useCallback(() => {
     setCart(new Map());
@@ -106,11 +196,13 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     setCombosByProduct(new Map());
     setCustomizingProductId(null);
     setOpenSwapPicker(null);
-  }, []);
+    setPriceChangedProductIds([]);
+    updateIdempotencyState(() => resetIdempotencySession());
+  }, [updateIdempotencyState]);
 
   const addComboToProduct = useCallback(
     (productId: string) => {
-      const entry = cart.get(productId);
+      const entry = cartRef.current.get(productId);
       if (!entry || !isComboAvailable || !defaultCombo) return;
 
       setCombosByProduct((prev) => {
@@ -120,30 +212,39 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
         next.set(productId, [...current, { ...defaultCombo }]);
         return next;
       });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
     },
-    [cart, isComboAvailable, defaultCombo]
+    [isComboAvailable, defaultCombo, updateIdempotencyState]
   );
 
-  const removeComboFromProduct = useCallback((productId: string, comboIndex: number) => {
-    setCombosByProduct((prev) => {
-      const current = prev.get(productId) || [];
-      const updated = current.filter((_, idx) => idx !== comboIndex);
-      const next = new Map(prev);
-      if (updated.length === 0) {
-        next.delete(productId);
-      } else {
-        next.set(productId, updated);
-      }
-      return next;
-    });
-    setOpenSwapPicker((prev) =>
-      prev?.productId === productId && prev.comboIndex === comboIndex ? null : prev
-    );
-  }, []);
+  const removeComboFromProduct = useCallback(
+    (productId: string, comboIndex: number) => {
+      setCombosByProduct((prev) => {
+        const current = prev.get(productId) || [];
+        const updated = current.filter((_, idx) => idx !== comboIndex);
+        const next = new Map(prev);
+        if (updated.length === 0) {
+          next.delete(productId);
+        } else {
+          next.set(productId, updated);
+        }
+        return next;
+      });
+      setOpenSwapPicker((prev) =>
+        prev?.productId === productId && prev.comboIndex === comboIndex ? null : prev
+      );
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
+    },
+    [updateIdempotencyState]
+  );
 
   const replicateComboToAll = useCallback(
     (productId: string) => {
-      const entry = cart.get(productId);
+      const entry = cartRef.current.get(productId);
       if (!entry || !isComboAvailable || !defaultCombo) return;
 
       setCombosByProduct((prev) => {
@@ -156,8 +257,11 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
         next.set(productId, replicated);
         return next;
       });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
     },
-    [cart, isComboAvailable, defaultCombo]
+    [isComboAvailable, defaultCombo, updateIdempotencyState]
   );
 
   const updateComboSlotField = useCallback(
@@ -171,33 +275,91 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
         next.set(productId, updated);
         return next;
       });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
+    },
+    [updateIdempotencyState]
+  );
+
+  const toggleExclusion = useCallback(
+    (productId: string, exclusion: string) => {
+      setItemModifiers((prev) => {
+        const next = new Map(prev);
+        const current = next.get(productId) || { without: [], extras: [] };
+        const without = current.without.includes(exclusion)
+          ? current.without.filter((w) => w !== exclusion)
+          : [...current.without, exclusion];
+        next.set(productId, { ...current, without });
+        return next;
+      });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
+    },
+    [updateIdempotencyState]
+  );
+
+  const toggleExtra = useCallback(
+    (productId: string, extraId: string) => {
+      setItemModifiers((prev) => {
+        const next = new Map(prev);
+        const current = next.get(productId) || { without: [], extras: [] };
+        const extras = current.extras.includes(extraId)
+          ? current.extras.filter((e) => e !== extraId)
+          : [...current.extras, extraId];
+        next.set(productId, { ...current, extras });
+        return next;
+      });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
+    },
+    [updateIdempotencyState]
+  );
+
+  const reconcileWithCatalog = useCallback(
+    (liveProductsById: Map<string, Product>, liveComboOptions: ComboOptionsBundle): ReconcileResult => {
+      const result = reconcileCartWithCatalog(
+        cartRef.current,
+        combosRef.current,
+        liveProductsById,
+        liveComboOptions
+      );
+      if (result.changed) {
+        cartRef.current = result.nextCart;
+        setCart(result.nextCart);
+      }
+      if (result.priceChangedProductIds.length > 0) {
+        setPriceChangedProductIds(result.priceChangedProductIds);
+      }
+      return result;
     },
     []
   );
 
-  const toggleExclusion = useCallback((productId: string, exclusion: string) => {
-    setItemModifiers((prev) => {
-      const next = new Map(prev);
-      const current = next.get(productId) || { without: [], extras: [] };
-      const without = current.without.includes(exclusion)
-        ? current.without.filter((w) => w !== exclusion)
-        : [...current.without, exclusion];
-      next.set(productId, { ...current, without });
-      return next;
-    });
-  }, []);
+  const availabilityStatus = useMemo(() => {
+    if (!productsById || productsById.size === 0 || cart.size === 0) {
+      return {
+        unavailableProductIds: [] as string[],
+        unavailableComboRefs: [] as ReconcileResult['unavailableComboRefs'],
+      };
+    }
+    const result = reconcileCartWithCatalog(
+      cart,
+      combosByProduct,
+      productsById,
+      comboOptions ?? EMPTY_COMBO_OPTIONS
+    );
+    return {
+      unavailableProductIds: result.unavailableProductIds,
+      unavailableComboRefs: result.unavailableComboRefs,
+    };
+  }, [cart, combosByProduct, productsById, comboOptions]);
 
-  const toggleExtra = useCallback((productId: string, extraId: string) => {
-    setItemModifiers((prev) => {
-      const next = new Map(prev);
-      const current = next.get(productId) || { without: [], extras: [] };
-      const extras = current.extras.includes(extraId)
-        ? current.extras.filter((e) => e !== extraId)
-        : [...current.extras, extraId];
-      next.set(productId, { ...current, extras });
-      return next;
-    });
-  }, []);
+  const hasUnavailableItems =
+    availabilityStatus.unavailableProductIds.length > 0 ||
+    availabilityStatus.unavailableComboRefs.length > 0;
 
   const comboStats = useMemo(
     () => computeMainComboStats(cart, combosByProduct),
@@ -213,6 +375,15 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     cart,
     itemModifiers,
     combosByProduct,
+    orderIdempotencyKey,
+    getOrCreateIdempotencyKey,
+    markOrderSubmitError,
+    reconcileWithCatalog,
+    unavailableProductIds: availabilityStatus.unavailableProductIds,
+    unavailableComboRefs: availabilityStatus.unavailableComboRefs,
+    hasUnavailableItems,
+    priceChangedProductIds,
+    dismissPriceChangeNotice,
     customizingProductId,
     setCustomizingProductId,
     openSwapPicker,

@@ -44,6 +44,31 @@ export interface ComboChildrenValidationResult {
   error?: string;
 }
 
+export interface UnavailableComboRef {
+  productId: string;
+  comboIndex: number;
+  field: 'sideId' | 'drinkId';
+  missingId: string;
+}
+
+export interface ReconcileResult {
+  nextCart: Map<string, CartEntry>;
+  unavailableProductIds: string[];
+  unavailableComboRefs: UnavailableComboRef[];
+  priceChangedProductIds: string[];
+  changed: boolean;
+}
+
+export interface IdempotencySessionState {
+  key: string | null;
+  rotateOnNextCartEdit: boolean;
+}
+
+export const INITIAL_IDEMPOTENCY_STATE: IdempotencySessionState = {
+  key: null,
+  rotateOnNextCartEdit: false,
+};
+
 export interface ItemModifiers {
   without: string[];
   extras: string[];
@@ -347,4 +372,162 @@ export function buildOrderItemsPayload(
   }
 
   return payload;
+}
+
+/**
+ * Reconciles active cart entries and combo references against the latest catalog snapshot.
+ * Refreshes mutable product metadata (name, base_price, image_url, description, is_available)
+ * and surfaces sold-out products or combo children without dropping user selections silently.
+ */
+export function reconcileCartWithCatalog(
+  cart: Map<string, CartEntry>,
+  combosByProduct: Map<string, ComboItemConfig[]>,
+  productsById: Map<string, Product>,
+  comboOptions: ComboOptionsBundle
+): ReconcileResult {
+  const nextCart = new Map<string, CartEntry>();
+  const unavailableProductIds: string[] = [];
+  const unavailableComboRefs: UnavailableComboRef[] = [];
+  const priceChangedProductIds: string[] = [];
+  let changed = false;
+
+  const availableSideIds = new Set(comboOptions.sides.map((s) => s.id));
+  const availableDrinkIds = new Set(comboOptions.drinks.map((d) => d.id));
+
+  for (const [prodId, entry] of cart.entries()) {
+    const live = productsById.get(prodId);
+
+    if (!live || live.is_available === false) {
+      unavailableProductIds.push(prodId);
+      if (entry.product.is_available !== false) {
+        nextCart.set(prodId, {
+          ...entry,
+          product: { ...entry.product, is_available: false },
+        });
+        changed = true;
+      } else {
+        nextCart.set(prodId, entry);
+      }
+    } else {
+      const livePrice = roundCad(Number(live.base_price));
+      const oldPrice = roundCad(Number(entry.product.base_price));
+      if (livePrice !== oldPrice) {
+        priceChangedProductIds.push(prodId);
+      }
+
+      const needsRefresh =
+        livePrice !== oldPrice ||
+        live.name !== entry.product.name ||
+        live.image_url !== entry.product.image_url ||
+        live.description !== entry.product.description ||
+        entry.product.is_available !== true;
+
+      if (needsRefresh) {
+        nextCart.set(prodId, {
+          ...entry,
+          product: {
+            ...entry.product,
+            name: live.name,
+            base_price: livePrice,
+            image_url: live.image_url,
+            description: live.description,
+            is_available: true,
+          },
+        });
+        changed = true;
+      } else {
+        nextCart.set(prodId, entry);
+      }
+    }
+
+    const categoryId = live?.category_id ?? entry.product.category_id;
+    if (isMainDish(categoryId)) {
+      const activeCombos = (combosByProduct.get(prodId) || []).slice(0, entry.quantity);
+      activeCombos.forEach((combo, comboIndex) => {
+        if (!availableSideIds.has(combo.sideId)) {
+          unavailableComboRefs.push({
+            productId: prodId,
+            comboIndex,
+            field: 'sideId',
+            missingId: combo.sideId,
+          });
+        }
+        if (!availableDrinkIds.has(combo.drinkId)) {
+          unavailableComboRefs.push({
+            productId: prodId,
+            comboIndex,
+            field: 'drinkId',
+            missingId: combo.drinkId,
+          });
+        }
+      });
+    }
+  }
+
+  return {
+    nextCart: changed ? nextCart : cart,
+    unavailableProductIds,
+    unavailableComboRefs,
+    priceChangedProductIds,
+    changed,
+  };
+}
+
+/** Ensures a non-null idempotency key exists right before sending POST /api/orders. */
+export function ensureIdempotencyKey(
+  state: IdempotencySessionState,
+  generateKey: () => string
+): { state: IdempotencySessionState; key: string } {
+  if (state.key) {
+    return { state, key: state.key };
+  }
+  const key = generateKey();
+  return {
+    state: { key, rotateOnNextCartEdit: false },
+    key,
+  };
+}
+
+/**
+ * Updates idempotency key state after a cart edit:
+ * - Emptying the cart clears the key.
+ * - Adding the first item generates a new key.
+ * - Editing the cart after a definitive HTTP 400 rotates to a fresh key.
+ * - Normal cart edits preserve the session key.
+ */
+export function onCartMutated(
+  state: IdempotencySessionState,
+  nextCartSize: number,
+  generateKey: () => string
+): IdempotencySessionState {
+  if (nextCartSize <= 0) {
+    return { key: null, rotateOnNextCartEdit: false };
+  }
+  if (!state.key || state.rotateOnNextCartEdit) {
+    return { key: generateKey(), rotateOnNextCartEdit: false };
+  }
+  return state;
+}
+
+/**
+ * Records a failed order submission:
+ * - Network failure (null), timeout (408), rate limit (429), or 5xx keeps the EXACT same key for safe retries.
+ * - Definitive client validation error (e.g. HTTP 400) flags rotation on the next cart edit.
+ */
+export function onOrderSubmissionError(
+  state: IdempotencySessionState,
+  httpStatus: number | null
+): IdempotencySessionState {
+  const isDefinitiveClientError =
+    httpStatus !== null && httpStatus >= 400 && httpStatus < 500 && httpStatus !== 408 && httpStatus !== 429;
+
+  if (isDefinitiveClientError) {
+    return { key: state.key, rotateOnNextCartEdit: true };
+  }
+  return { key: state.key, rotateOnNextCartEdit: false };
+}
+
+/** Resets idempotency key state when starting a new customer session or clearing the cart. */
+export function resetIdempotencySession(): IdempotencySessionState {
+  return { key: null, rotateOnNextCartEdit: false };
 }

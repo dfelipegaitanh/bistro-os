@@ -24,8 +24,10 @@ export default function KioskPage() {
   const [countdown, setCountdown] = useState<number>(6);
   const [customerName, setCustomerName] = useState<string>('');
   const [nameError, setNameError] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
+  const [menuLoaded, setMenuLoaded] = useState(false);
 
   const productsById = useMemo(() => buildProductsById(categories), [categories]);
   const comboOptions = useMemo(() => buildComboOptions(categories), [categories]);
@@ -34,6 +36,14 @@ export default function KioskPage() {
     cart,
     itemModifiers,
     combosByProduct,
+    getOrCreateIdempotencyKey,
+    markOrderSubmitError,
+    reconcileWithCatalog,
+    unavailableProductIds,
+    unavailableComboRefs,
+    hasUnavailableItems,
+    priceChangedProductIds,
+    dismissPriceChangeNotice,
     customizingProductId,
     setCustomizingProductId,
     openSwapPicker,
@@ -59,6 +69,7 @@ export default function KioskPage() {
       const data = await res.json();
       if (data.success && Array.isArray(data.categories)) {
         setCategories(data.categories);
+        setMenuLoaded(true);
         setActiveCategoryId((prev) => {
           const exists = data.categories.some((c: CategoryWithProducts) => c.id === prev);
           return exists ? prev : data.categories[0]?.id || 'burgers';
@@ -70,6 +81,11 @@ export default function KioskPage() {
       if (isInitial) setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!menuLoaded) return;
+    reconcileWithCatalog(productsById, comboOptions);
+  }, [menuLoaded, productsById, comboOptions, reconcileWithCatalog]);
 
   useEffect(() => {
     loadMenu(true);
@@ -108,6 +124,7 @@ export default function KioskPage() {
     clearAll();
     setCustomerName('');
     setNameError(false);
+    setCheckoutError(null);
     setIsCartDrawerOpen(false);
   }, [clearAll]);
 
@@ -147,6 +164,7 @@ export default function KioskPage() {
 
   const handleClearCart = useCallback(() => {
     clearAll();
+    setCheckoutError(null);
     setIsCartDrawerOpen(false);
   }, [clearAll]);
 
@@ -166,15 +184,24 @@ export default function KioskPage() {
   const handleConfirmOrder = async () => {
     if (cart.size === 0 || submitting) return;
 
+    if (hasUnavailableItems) {
+      setCheckoutError(
+        'Hay productos o componentes de combo agotados en tu pedido. Revisa el carrito para continuar.'
+      );
+      setIsCartDrawerOpen(true);
+      return;
+    }
+
     const trimmedName = customerName.trim();
     if (!trimmedName) {
       setNameError(true);
       return;
     }
     setNameError(false);
+    setCheckoutError(null);
 
     setSubmitting(true);
-    const idempotencyKey = crypto.randomUUID();
+    const idempotencyKey = getOrCreateIdempotencyKey();
     const itemsPayload = buildOrderItemsPayload(cart, combosByProduct, itemModifiers);
 
     try {
@@ -188,16 +215,27 @@ export default function KioskPage() {
         }),
       });
 
-      const json = await res.json();
-      if (json.success && json.order) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.order) {
         setConfirmedOrder(json.order);
         setIsCartDrawerOpen(false);
+        setCheckoutError(null);
       } else {
-        alert(`Error al procesar la orden: ${json.error || 'Intenta de nuevo'}`);
+        markOrderSubmitError(res.status);
+        setCheckoutError(
+          json?.error || 'No se pudo procesar tu pedido. Revisa los productos e intenta de nuevo.'
+        );
+        if (res.status === 400) {
+          setIsCartDrawerOpen(true);
+          loadMenu(false);
+        }
       }
     } catch (err) {
       console.error(err);
-      alert('Error de conexión con el kiosko');
+      markOrderSubmitError(null);
+      setCheckoutError(
+        'Error de conexión con el kiosko. Reintenta "Confirmar Pedido" sin riesgo de duplicar tu orden.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -293,6 +331,8 @@ export default function KioskPage() {
         comboStats={comboStats}
         baseComboPrice={comboOptions.baseComboPrice}
         isComboAvailable={comboOptions.isComboAvailable}
+        hasUnavailableItems={hasUnavailableItems}
+        checkoutError={checkoutError}
         customerName={customerName}
         nameError={nameError}
         submitting={submitting}
@@ -309,6 +349,13 @@ export default function KioskPage() {
         availableDrinks={comboOptions.drinks}
         baseComboPrice={comboOptions.baseComboPrice}
         isComboAvailable={comboOptions.isComboAvailable}
+        unavailableProductIds={unavailableProductIds}
+        unavailableComboRefs={unavailableComboRefs}
+        hasUnavailableItems={hasUnavailableItems}
+        priceChangedCount={priceChangedProductIds.length}
+        checkoutError={checkoutError}
+        onDismissError={() => setCheckoutError(null)}
+        onDismissPriceNotice={dismissPriceChangeNotice}
         itemModifiers={itemModifiers}
         customizingProductId={customizingProductId}
         openSwapPicker={openSwapPicker}

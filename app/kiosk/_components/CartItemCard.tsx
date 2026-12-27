@@ -8,6 +8,7 @@ import {
   ComboOption,
   EXCLUSIONS_BY_CATEGORY,
   ItemModifiers,
+  UnavailableComboRef,
   isMainDish,
 } from '@/lib/kiosk/cart';
 import { SwapPickerTarget } from '../_hooks/useKioskCart';
@@ -21,6 +22,8 @@ interface CartItemCardProps {
   availableDrinks: ComboOption[];
   baseComboPrice: number;
   isComboAvailable: boolean;
+  isUnavailable?: boolean;
+  unavailableComboRefs?: UnavailableComboRef[];
   modifiers: ItemModifiers;
   isCustomizing: boolean;
   openSwapPicker: SwapPickerTarget | null;
@@ -51,6 +54,8 @@ export function CartItemCard({
   availableDrinks,
   baseComboPrice,
   isComboAvailable,
+  isUnavailable = false,
+  unavailableComboRefs = [],
   modifiers,
   isCustomizing,
   openSwapPicker,
@@ -71,7 +76,25 @@ export function CartItemCard({
     EXCLUSIONS_BY_CATEGORY[product.category_id] || EXCLUSIONS_BY_CATEGORY['default'];
 
   return (
-    <div className="bg-[#141419] rounded-2xl p-4 border border-white/[0.06] hover:border-white/[0.12] transition-all space-y-3">
+    <div
+      className={`rounded-2xl p-4 border transition-all space-y-3 ${
+        isUnavailable
+          ? 'bg-red-950/20 border-red-500/50'
+          : 'bg-[#141419] border-white/[0.06] hover:border-white/[0.12]'
+      }`}
+    >
+      {isUnavailable && (
+        <div className="text-[11px] font-mono font-bold text-red-300 bg-red-500/15 border border-red-500/30 rounded-lg px-2.5 py-1 flex items-center justify-between">
+          <span>⚠️ Este plato se agotó (86)</span>
+          <button
+            type="button"
+            onClick={() => onDelete(product.id)}
+            className="underline text-red-200 hover:text-white"
+          >
+            Quitar plato
+          </button>
+        </div>
+      )}
       {/* Parent Item Row */}
       <div className="flex items-start gap-3">
         {/* Delayed Progressive Hover Zoom Thumbnail (700ms - 1s Delay) */}
@@ -160,7 +183,8 @@ export function CartItemCard({
             </span>
             <button
               onClick={() => onAdd(product)}
-              className="w-7 h-7 rounded-lg bg-amber-500 text-black flex items-center justify-center text-xs font-bold hover:bg-amber-400 transition-all"
+              disabled={isUnavailable}
+              className="w-7 h-7 rounded-lg bg-amber-500 text-black flex items-center justify-center text-xs font-bold hover:bg-amber-400 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               +
             </button>
@@ -185,6 +209,7 @@ export function CartItemCard({
           availableDrinks={availableDrinks}
           baseComboPrice={baseComboPrice}
           isComboAvailable={isComboAvailable}
+          unavailableComboRefs={unavailableComboRefs}
           openSwapPicker={openSwapPicker}
           onAddCombo={onAddCombo}
           onRemoveCombo={onRemoveCombo}
