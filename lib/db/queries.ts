@@ -19,6 +19,13 @@ import {
   validateExtrasForCategory,
 } from '@/lib/kiosk/cart';
 import { VALID_ORDER_TRANSITIONS } from '@/lib/kitchen/orderLifecycle';
+import {
+  AdminDailyMetrics,
+  AdminProductPatch,
+  RawOrdersAggregateRow,
+  RawTopProductRow,
+  normalizeAdminDailyMetrics,
+} from '@/lib/admin/metrics';
 
 const ORDER_ITEMS_SELECT_SQL = `
   SELECT oi.id, oi.order_id, oi.product_id, p.name as product_name,
@@ -606,4 +613,198 @@ export async function fetchFullOrderById(orderId: string): Promise<OrderSummary>
   );
 
   return mapOrderRow(o, itemsRes.rows.map(mapOrderItemRow));
+}
+
+// ----------------------------------------------------------------------------
+// 4. ADMIN OPERATIONS (CATALOG 86/PRICING & DAILY METRICS)
+// ----------------------------------------------------------------------------
+
+export async function getAllProductsForAdmin(): Promise<{
+  categories: CategoryWithProducts[];
+  products: Product[];
+}> {
+  const db = await getDb();
+
+  const catRes = await db.query(`
+    SELECT id, name, display_order, is_active, created_at
+    FROM categories
+    ORDER BY display_order ASC, name ASC;
+  `);
+
+  const prodRes = await db.query(`
+    SELECT
+      p.id,
+      p.category_id,
+      c.name as category,
+      p.name,
+      p.description,
+      p.base_price,
+      p.image_url,
+      p.is_available,
+      p.created_at,
+      p.updated_at
+    FROM products p
+    JOIN categories c ON c.id = p.category_id
+    ORDER BY c.display_order ASC, p.name ASC;
+  `);
+
+  const products: Product[] = prodRes.rows.map((r: any) => ({
+    id: r.id,
+    category_id: r.category_id,
+    category: r.category,
+    name: r.name,
+    description: r.description || '',
+    base_price: Number(r.base_price),
+    image_url: r.image_url || '🍽️',
+    is_available: Boolean(r.is_available),
+    created_at: new Date(r.created_at).toISOString(),
+    updated_at: new Date(r.updated_at).toISOString(),
+  }));
+
+  const categoryMap = new Map<string, CategoryWithProducts>();
+  for (const c of catRes.rows) {
+    categoryMap.set(c.id, {
+      id: c.id,
+      name: c.name,
+      display_order: Number(c.display_order),
+      is_active: Boolean(c.is_active),
+      created_at: new Date(c.created_at).toISOString(),
+      products: [],
+    });
+  }
+
+  for (const prod of products) {
+    const cat = categoryMap.get(prod.category_id);
+    if (cat) {
+      cat.products.push(prod);
+    }
+  }
+
+  return {
+    categories: Array.from(categoryMap.values()),
+    products,
+  };
+}
+
+export async function updateProductAdmin(
+  id: string,
+  patch: AdminProductPatch
+): Promise<Product | null> {
+  const db = await getDb();
+
+  const setClauses: string[] = [];
+  const params: any[] = [];
+
+  if (typeof patch.is_available === 'boolean') {
+    params.push(patch.is_available);
+    setClauses.push(`is_available = $${params.length}`);
+  }
+
+  if (typeof patch.base_price === 'number') {
+    params.push(Number(patch.base_price.toFixed(2)));
+    setClauses.push(`base_price = $${params.length}`);
+  }
+
+  if (setClauses.length === 0) {
+    throw new Error('At least one of is_available or base_price must be provided');
+  }
+
+  setClauses.push('updated_at = NOW()');
+  params.push(id);
+
+  const updateRes = await db.query(
+    `UPDATE products
+     SET ${setClauses.join(', ')}
+     WHERE id = $${params.length}
+     RETURNING id`,
+    params
+  );
+
+  if (updateRes.rows.length === 0) {
+    return null;
+  }
+
+  const prodRes = await db.query(
+    `SELECT
+       p.id,
+       p.category_id,
+       c.name as category,
+       p.name,
+       p.description,
+       p.base_price,
+       p.image_url,
+       p.is_available,
+       p.created_at,
+       p.updated_at
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     WHERE p.id = $1`,
+    [id]
+  );
+
+  if (prodRes.rows.length === 0) return null;
+  const r = prodRes.rows[0];
+  return {
+    id: r.id,
+    category_id: r.category_id,
+    category: r.category,
+    name: r.name,
+    description: r.description || '',
+    base_price: Number(r.base_price),
+    image_url: r.image_url || '🍽️',
+    is_available: Boolean(r.is_available),
+    created_at: new Date(r.created_at).toISOString(),
+    updated_at: new Date(r.updated_at).toISOString(),
+  };
+}
+
+export async function getAdminDailyMetrics(
+  startUtc: string,
+  endUtc: string
+): Promise<AdminDailyMetrics> {
+  const db = await getDb();
+
+  // Query 1: Orders-only aggregation (no JOIN with order_items to avoid multiplying total_amount / combo_discount)
+  const ordersAggRes = await db.query<RawOrdersAggregateRow>(
+    `SELECT
+       COALESCE(SUM(CASE WHEN status = 'SERVED' THEN total_amount ELSE 0 END), 0) AS served_sales_cad,
+       COALESCE(SUM(CASE WHEN status IN ('PENDING', 'IN_PREP', 'READY') THEN total_amount ELSE 0 END), 0) AS active_sales_cad,
+       COALESCE(SUM(CASE WHEN status <> 'CANCELLED' THEN combo_discount ELSE 0 END), 0) AS combo_discounts_cad,
+       COUNT(*) FILTER (WHERE status IN ('PENDING', 'IN_PREP', 'READY')) AS active_count,
+       COUNT(*) FILTER (WHERE status = 'SERVED') AS served_count,
+       COUNT(*) FILTER (WHERE status = 'CANCELLED') AS cancelled_count,
+       AVG(
+         CASE
+           WHEN status = 'SERVED' AND COALESCE(served_at, updated_at) >= created_at
+           THEN EXTRACT(EPOCH FROM (COALESCE(served_at, updated_at) - created_at)) / 60.0
+           ELSE NULL
+         END
+       ) AS avg_prep_minutes
+     FROM orders
+     WHERE created_at >= $1::timestamptz
+       AND created_at < $2::timestamptz`,
+    [startUtc, endUtc]
+  );
+
+  // Query 2: Separate Top 5 products aggregation over order_items JOIN orders (excluding CANCELLED)
+  const topProductsRes = await db.query<RawTopProductRow>(
+    `SELECT
+       oi.product_id,
+       p.name AS product_name,
+       p.category_id,
+       COALESCE(SUM(oi.quantity), 0) AS units_sold,
+       COALESCE(SUM(oi.subtotal), 0) AS revenue_cad
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     JOIN products p ON p.id = oi.product_id
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+       AND o.status <> 'CANCELLED'
+     GROUP BY oi.product_id, p.name, p.category_id
+     ORDER BY units_sold DESC, revenue_cad DESC, p.name ASC
+     LIMIT 5`,
+    [startUtc, endUtc]
+  );
+
+  return normalizeAdminDailyMetrics(ordersAggRes.rows[0], topProductsRes.rows);
 }
