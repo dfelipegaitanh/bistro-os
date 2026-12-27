@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { CategoryWithProducts, OrderSummary } from '@/types/domain';
-import { buildOrderItemsPayload } from '@/lib/kiosk/cart';
+import {
+  buildComboOptions,
+  buildOrderItemsPayload,
+  buildProductsById,
+} from '@/lib/kiosk/cart';
 import { useKioskCart } from './_hooks/useKioskCart';
 import { ProductCard } from './_components/ProductCard';
 import { FloatingOrderBar } from './_components/FloatingOrderBar';
@@ -22,6 +26,9 @@ export default function KioskPage() {
   const [nameError, setNameError] = useState(false);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
+
+  const productsById = useMemo(() => buildProductsById(categories), [categories]);
+  const comboOptions = useMemo(() => buildComboOptions(categories), [categories]);
 
   const {
     cart,
@@ -43,7 +50,7 @@ export default function KioskPage() {
     toggleExtra,
     comboStats,
     totals,
-  } = useKioskCart();
+  } = useKioskCart({ productsById, comboOptions });
 
   const loadMenu = useCallback(async (isInitial = false) => {
     try {
@@ -284,6 +291,8 @@ export default function KioskPage() {
         hasItems={cart.size > 0}
         totals={totals}
         comboStats={comboStats}
+        baseComboPrice={comboOptions.baseComboPrice}
+        isComboAvailable={comboOptions.isComboAvailable}
         customerName={customerName}
         nameError={nameError}
         submitting={submitting}
@@ -296,6 +305,10 @@ export default function KioskPage() {
         isOpen={isCartDrawerOpen}
         cart={cart}
         combosByProduct={combosByProduct}
+        availableSides={comboOptions.sides}
+        availableDrinks={comboOptions.drinks}
+        baseComboPrice={comboOptions.baseComboPrice}
+        isComboAvailable={comboOptions.isComboAvailable}
         itemModifiers={itemModifiers}
         customizingProductId={customizingProductId}
         openSwapPicker={openSwapPicker}

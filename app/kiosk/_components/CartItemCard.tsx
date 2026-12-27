@@ -5,6 +5,7 @@ import { Product } from '@/types/domain';
 import {
   AVAILABLE_EXTRAS,
   ComboItemConfig,
+  ComboOption,
   EXCLUSIONS_BY_CATEGORY,
   ItemModifiers,
   isMainDish,
@@ -16,6 +17,10 @@ interface CartItemCardProps {
   product: Product;
   quantity: number;
   combos: ComboItemConfig[];
+  availableSides: ComboOption[];
+  availableDrinks: ComboOption[];
+  baseComboPrice: number;
+  isComboAvailable: boolean;
   modifiers: ItemModifiers;
   isCustomizing: boolean;
   openSwapPicker: SwapPickerTarget | null;
@@ -42,6 +47,10 @@ export function CartItemCard({
   product,
   quantity,
   combos,
+  availableSides,
+  availableDrinks,
+  baseComboPrice,
+  isComboAvailable,
   modifiers,
   isCustomizing,
   openSwapPicker,
@@ -172,6 +181,10 @@ export function CartItemCard({
           productId={product.id}
           quantity={quantity}
           combos={combos}
+          availableSides={availableSides}
+          availableDrinks={availableDrinks}
+          baseComboPrice={baseComboPrice}
+          isComboAvailable={isComboAvailable}
           openSwapPicker={openSwapPicker}
           onAddCombo={onAddCombo}
           onRemoveCombo={onRemoveCombo}

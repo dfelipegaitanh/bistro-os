@@ -5,7 +5,7 @@ import { Product } from '@/types/domain';
 import {
   CartEntry,
   ComboItemConfig,
-  DEFAULT_COMBO_CONFIG,
+  ComboOptionsBundle,
   ItemModifiers,
   computeCartTotals,
   computeMainComboStats,
@@ -17,8 +17,16 @@ export interface SwapPickerTarget {
   type: 'side' | 'drink';
 }
 
+export interface UseKioskCartOptions {
+  productsById?: Map<string, Product>;
+  comboOptions?: ComboOptionsBundle;
+}
+
 /** Manages kiosk cart items, per-unit combo slots, ingredient modifiers, and derived CAD totals. */
-export function useKioskCart() {
+export function useKioskCart(options: UseKioskCartOptions = {}) {
+  const { productsById, comboOptions } = options;
+  const defaultCombo = comboOptions?.defaultCombo ?? null;
+  const isComboAvailable = comboOptions?.isComboAvailable ?? false;
   const [cart, setCart] = useState<Map<string, CartEntry>>(new Map());
   const [itemModifiers, setItemModifiers] = useState<Map<string, ItemModifiers>>(new Map());
   const [combosByProduct, setCombosByProduct] = useState<Map<string, ComboItemConfig[]>>(new Map());
@@ -103,17 +111,17 @@ export function useKioskCart() {
   const addComboToProduct = useCallback(
     (productId: string) => {
       const entry = cart.get(productId);
-      if (!entry) return;
+      if (!entry || !isComboAvailable || !defaultCombo) return;
 
       setCombosByProduct((prev) => {
         const current = prev.get(productId) || [];
         if (current.length >= entry.quantity) return prev;
         const next = new Map(prev);
-        next.set(productId, [...current, { ...DEFAULT_COMBO_CONFIG }]);
+        next.set(productId, [...current, { ...defaultCombo }]);
         return next;
       });
     },
-    [cart]
+    [cart, isComboAvailable, defaultCombo]
   );
 
   const removeComboFromProduct = useCallback((productId: string, comboIndex: number) => {
@@ -136,11 +144,11 @@ export function useKioskCart() {
   const replicateComboToAll = useCallback(
     (productId: string) => {
       const entry = cart.get(productId);
-      if (!entry) return;
+      if (!entry || !isComboAvailable || !defaultCombo) return;
 
       setCombosByProduct((prev) => {
         const current = prev.get(productId) || [];
-        const template = current[0] || DEFAULT_COMBO_CONFIG;
+        const template = current[0] || defaultCombo;
         const replicated: ComboItemConfig[] = Array.from({ length: entry.quantity }, () => ({
           ...template,
         }));
@@ -149,7 +157,7 @@ export function useKioskCart() {
         return next;
       });
     },
-    [cart]
+    [cart, isComboAvailable, defaultCombo]
   );
 
   const updateComboSlotField = useCallback(
@@ -197,8 +205,8 @@ export function useKioskCart() {
   );
 
   const totals = useMemo(
-    () => computeCartTotals(cart, combosByProduct, itemModifiers),
-    [cart, combosByProduct, itemModifiers]
+    () => computeCartTotals(cart, combosByProduct, itemModifiers, productsById),
+    [cart, combosByProduct, itemModifiers, productsById]
   );
 
   return {

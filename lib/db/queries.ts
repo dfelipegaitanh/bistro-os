@@ -16,7 +16,7 @@ import {
 import {
   AVAILABLE_EXTRAS,
   COMBO_DISCOUNT_CAD,
-  isMainDish,
+  validateComboChildren,
 } from '@/lib/kiosk/cart';
 
 const EXTRAS_BY_ID = new Map(AVAILABLE_EXTRAS.map((e) => [e.id, e]));
@@ -321,24 +321,34 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
     const comboChildren = Array.isArray(item.combo_children) ? item.combo_children : [];
 
     if (comboChildren.length > 0) {
-      if (!isMainDish(prod.category_id)) {
-        throw new Error(`Product ${prod.id} is not eligible for Combo Criollo`);
-      }
-      if (item.quantity !== 1) {
-        throw new Error('Combo bundle parent lines must have quantity 1');
-      }
+      const resolvedChildRefs = comboChildren.map((child) => {
+        const childProd = child?.product_id ? productMap.get(child.product_id) : undefined;
+        if (!childProd) {
+          return {
+            id: String(child?.product_id ?? ''),
+            category_id: '',
+            is_available: false,
+          };
+        }
+        return {
+          id: String(childProd.id),
+          category_id: String(childProd.category_id),
+          is_available: Boolean(childProd.is_available),
+        };
+      });
 
-      let hasSide = false;
-      let hasDrink = false;
+      const comboValidation = validateComboChildren(
+        String(prod.category_id),
+        item.quantity,
+        resolvedChildRefs,
+        String(prod.id)
+      );
+      if (!comboValidation.valid) {
+        throw new Error(comboValidation.error || 'Invalid Combo Criollo configuration');
+      }
 
       for (const child of comboChildren) {
-        const childProd = productMap.get(child?.product_id);
-        if (!childProd || !childProd.is_available) {
-          throw new Error(`Invalid or unavailable combo child product_id: ${child?.product_id}`);
-        }
-        if (childProd.category_id === 'sides') hasSide = true;
-        if (childProd.category_id === 'drinks') hasDrink = true;
-
+        const childProd = productMap.get(child.product_id)!;
         const childResolved = resolveModifiers(child.modifiers);
         const childNotes = normalizeNotes(child.notes);
         const childUnitPrice = Number((Number(childProd.base_price) + childResolved.extrasUnitCost).toFixed(2));
@@ -353,10 +363,6 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
           modifiers: childResolved.modifiers,
           notes: childNotes,
         });
-      }
-
-      if (!hasSide || !hasDrink) {
-        throw new Error('Combo Criollo requires both 1 side and 1 drink');
       }
 
       comboDiscount = Number((comboDiscount + COMBO_DISCOUNT_CAD).toFixed(2));

@@ -6,6 +6,7 @@ import {
   CartEntry,
   CartTotals,
   ComboItemConfig,
+  ComboOption,
   ItemModifiers,
   isMainDish,
 } from '@/lib/kiosk/cart';
@@ -16,6 +17,10 @@ interface CartDrawerProps {
   isOpen: boolean;
   cart: Map<string, CartEntry>;
   combosByProduct: Map<string, ComboItemConfig[]>;
+  availableSides: ComboOption[];
+  availableDrinks: ComboOption[];
+  baseComboPrice: number;
+  isComboAvailable: boolean;
   itemModifiers: Map<string, ItemModifiers>;
   customizingProductId: string | null;
   openSwapPicker: SwapPickerTarget | null;
@@ -51,6 +56,10 @@ export function CartDrawer({
   isOpen,
   cart,
   combosByProduct,
+  availableSides,
+  availableDrinks,
+  baseComboPrice,
+  isComboAvailable,
   itemModifiers,
   customizingProductId,
   openSwapPicker,
@@ -144,6 +153,10 @@ export function CartDrawer({
                   combos={
                     isMainDish(product.category_id) ? combosByProduct.get(product.id) || [] : []
                   }
+                  availableSides={availableSides}
+                  availableDrinks={availableDrinks}
+                  baseComboPrice={baseComboPrice}
+                  isComboAvailable={isComboAvailable}
                   modifiers={itemModifiers.get(product.id) || { without: [], extras: [] }}
                   isCustomizing={customizingProductId === product.id}
                   openSwapPicker={openSwapPicker}
