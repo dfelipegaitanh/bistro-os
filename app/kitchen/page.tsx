@@ -478,6 +478,13 @@ export default function KitchenPage() {
           </button>
 
           <Link
+            href="/board"
+            className="text-xs font-mono text-neutral-300 hover:text-sky-300 px-3 py-1.5 rounded-lg bg-white/[0.03] hover:bg-white/[0.08] border border-white/[0.08] transition-all"
+          >
+            📺 Turnos
+          </Link>
+
+          <Link
             href="/kiosk"
             className="text-xs font-mono text-neutral-400 hover:text-white px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] transition-all"
           >

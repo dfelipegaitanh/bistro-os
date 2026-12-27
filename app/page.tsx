@@ -82,7 +82,7 @@ export default function HomePage() {
 
       {/* Core Stations Grid */}
       <section className="max-w-6xl mx-auto w-full px-6 py-6 space-y-8 flex-1">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {/* Kiosk Card */}
           <Link
             href="/kiosk"
@@ -175,6 +175,38 @@ export default function HomePage() {
               <span className="text-neutral-500 font-mono">{ALL_RECIPES.length} Platos Paso a Paso</span>
               <span className="text-emerald-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Manual →
+              </span>
+            </div>
+          </Link>
+
+          {/* Public Turn Board Card */}
+          <Link
+            href="/board"
+            className="group relative p-8 rounded-2xl bg-gradient-to-b from-sky-500/[0.08] to-transparent border border-sky-500/20 hover:border-sky-400/50 transition-all duration-300 flex flex-col justify-between shadow-2xl overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 w-40 h-40 bg-sky-500/10 rounded-full blur-2xl group-hover:bg-sky-500/20 transition-colors pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform duration-300">
+                📺
+              </div>
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-sky-400 font-semibold">
+                  TV de Mostrador
+                </span>
+                <h2 className="text-2xl font-serif font-medium text-white group-hover:text-sky-200 transition-colors">
+                  Pantalla de Turnos (/board)
+                </h2>
+                <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
+                  Tablero público de alto contraste legible a 4–5 metros: columnas Preparando y ¡Listo para recoger! sincronizadas por SSE sin precios ni controles.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
+              <span className="text-neutral-500 font-mono">Vista Pública TV</span>
+              <span className="text-sky-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                Abrir Turnos →
               </span>
             </div>
           </Link>
