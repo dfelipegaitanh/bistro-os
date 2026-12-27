@@ -40,6 +40,7 @@ export default function KioskPage() {
   const {
     cart,
     itemModifiers,
+    itemNotes,
     combosByProduct,
     hasHydratedStorage,
     getOrCreateIdempotencyKey,
@@ -64,6 +65,7 @@ export default function KioskPage() {
     updateComboSlotField,
     toggleExclusion,
     toggleExtra,
+    setItemNote,
     comboStats,
     totals,
   } = useKioskCart({ productsById, comboOptions });
@@ -215,7 +217,7 @@ export default function KioskPage() {
 
     setSubmitting(true);
     const idempotencyKey = getOrCreateIdempotencyKey();
-    const itemsPayload = buildOrderItemsPayload(cart, combosByProduct, itemModifiers);
+    const itemsPayload = buildOrderItemsPayload(cart, combosByProduct, itemModifiers, itemNotes);
 
     try {
       const res = await fetch('/api/orders', {
@@ -381,6 +383,7 @@ export default function KioskPage() {
         onDismissError={() => setCheckoutError(null)}
         onDismissPriceNotice={dismissPriceChangeNotice}
         itemModifiers={itemModifiers}
+        itemNotes={itemNotes}
         customizingProductId={customizingProductId}
         openSwapPicker={openSwapPicker}
         totals={totals}
@@ -403,6 +406,7 @@ export default function KioskPage() {
         onToggleCustomizing={setCustomizingProductId}
         onToggleExclusion={toggleExclusion}
         onToggleExtra={toggleExtra}
+        onSetNote={setItemNote}
       />
 
       <OrderConfirmedModal

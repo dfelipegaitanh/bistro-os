@@ -1,4 +1,5 @@
 import type { Product } from '../../types/domain.ts';
+import { MAX_ITEM_NOTE_LENGTH } from './cart.ts';
 import type { CartEntry, ComboItemConfig, ItemModifiers } from './cart.ts';
 
 export const KIOSK_CART_STORAGE_KEY = 'bistro-kiosk-cart:v1';
@@ -13,14 +14,20 @@ export interface StorageLike {
 export interface PersistedCartState {
   cart: Map<string, CartEntry>;
   itemModifiers: Map<string, ItemModifiers>;
+  itemNotes?: Map<string, string>;
   combosByProduct: Map<string, ComboItemConfig[]>;
   orderIdempotencyKey: string | null;
+}
+
+export interface HydratedCartState extends PersistedCartState {
+  itemNotes: Map<string, string>;
 }
 
 interface SerializedCartV1 {
   version: typeof KIOSK_CART_STORAGE_VERSION;
   cart: Array<[string, CartEntry]>;
   itemModifiers: Array<[string, ItemModifiers]>;
+  itemNotes?: Array<[string, string]>;
   combosByProduct: Array<[string, ComboItemConfig[]]>;
   orderIdempotencyKey: string | null;
 }
@@ -52,10 +59,22 @@ function isValidPersistedProduct(raw: unknown): raw is Product {
 
 /** Serializes the kiosk cart session into versioned JSON (`version: 1`). */
 export function serializeCartState(state: PersistedCartState): string {
+  const sanitizedNotes: Array<[string, string]> = [];
+  if (state.itemNotes) {
+    for (const [prodId, note] of state.itemNotes.entries()) {
+      if (!state.cart.has(prodId) || typeof note !== 'string') continue;
+      const capped = note.slice(0, MAX_ITEM_NOTE_LENGTH);
+      if (capped.trim().length > 0) {
+        sanitizedNotes.push([prodId, capped]);
+      }
+    }
+  }
+
   const payload: SerializedCartV1 = {
     version: KIOSK_CART_STORAGE_VERSION,
     cart: Array.from(state.cart.entries()),
     itemModifiers: Array.from(state.itemModifiers.entries()),
+    itemNotes: sanitizedNotes,
     combosByProduct: Array.from(state.combosByProduct.entries()),
     orderIdempotencyKey: state.cart.size > 0 ? state.orderIdempotencyKey : null,
   };
@@ -66,7 +85,7 @@ export function serializeCartState(state: PersistedCartState): string {
  * Safely parses and sanitizes a serialized cart payload.
  * Returns null on missing data, corrupted JSON, or unsupported schema version.
  */
-export function deserializeCartState(raw: string | null | undefined): PersistedCartState | null {
+export function deserializeCartState(raw: string | null | undefined): HydratedCartState | null {
   if (!raw || typeof raw !== 'string') return null;
 
   let parsed: unknown;
@@ -152,6 +171,21 @@ export function deserializeCartState(raw: string | null | undefined): PersistedC
     }
   }
 
+  const itemNotes = new Map<string, string>();
+  if (Array.isArray(record.itemNotes)) {
+    for (const entry of record.itemNotes) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue;
+      const [prodId, rawNote] = entry;
+      if (typeof prodId !== 'string' || !cart.has(prodId) || typeof rawNote !== 'string') {
+        continue;
+      }
+      const capped = rawNote.slice(0, MAX_ITEM_NOTE_LENGTH);
+      if (capped.trim().length > 0) {
+        itemNotes.set(prodId, capped);
+      }
+    }
+  }
+
   const rawKey = record.orderIdempotencyKey;
   const orderIdempotencyKey =
     cart.size > 0 && typeof rawKey === 'string' && rawKey.trim().length > 0
@@ -161,13 +195,14 @@ export function deserializeCartState(raw: string | null | undefined): PersistedC
   return {
     cart,
     itemModifiers,
+    itemNotes,
     combosByProduct,
     orderIdempotencyKey,
   };
 }
 
 /** Reads persisted kiosk cart from storage, clearing corrupted/outdated payloads safely. */
-export function loadPersistedCart(storage?: StorageLike | null): PersistedCartState | null {
+export function loadPersistedCart(storage?: StorageLike | null): HydratedCartState | null {
   const target = storage === undefined ? getBrowserLocalStorage() : storage;
   if (!target) return null;
 

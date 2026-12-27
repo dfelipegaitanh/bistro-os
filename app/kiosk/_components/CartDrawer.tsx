@@ -30,6 +30,7 @@ interface CartDrawerProps {
   onDismissError?: () => void;
   onDismissPriceNotice?: () => void;
   itemModifiers: Map<string, ItemModifiers>;
+  itemNotes?: Map<string, string>;
   customizingProductId: string | null;
   openSwapPicker: SwapPickerTarget | null;
   totals: CartTotals;
@@ -57,6 +58,7 @@ interface CartDrawerProps {
   onToggleCustomizing: (productId: string | null) => void;
   onToggleExclusion: (productId: string, exclusion: string) => void;
   onToggleExtra: (productId: string, extraId: string) => void;
+  onSetNote?: (productId: string, note: string) => void;
 }
 
 /** Slide-over drawer displaying active cart items, nested combos, recipe customizers, and checkout controls. */
@@ -76,6 +78,7 @@ export function CartDrawer({
   onDismissError,
   onDismissPriceNotice,
   itemModifiers,
+  itemNotes,
   customizingProductId,
   openSwapPicker,
   totals,
@@ -98,6 +101,7 @@ export function CartDrawer({
   onToggleCustomizing,
   onToggleExclusion,
   onToggleExtra,
+  onSetNote,
 }: CartDrawerProps) {
   if (!isOpen) return null;
 
@@ -225,6 +229,7 @@ export function CartDrawer({
                     (ref) => ref.productId === product.id
                   )}
                   modifiers={itemModifiers.get(product.id) || { without: [], extras: [] }}
+                  note={itemNotes?.get(product.id) || ''}
                   isCustomizing={customizingProductId === product.id}
                   openSwapPicker={openSwapPicker}
                   onAdd={onAdd}
@@ -238,6 +243,7 @@ export function CartDrawer({
                   onToggleCustomizing={onToggleCustomizing}
                   onToggleExclusion={onToggleExclusion}
                   onToggleExtra={onToggleExtra}
+                  onSetNote={onSetNote}
                 />
               ))
             )}

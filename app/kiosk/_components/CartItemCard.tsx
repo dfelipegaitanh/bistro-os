@@ -8,6 +8,7 @@ import {
   ComboOption,
   EXCLUSIONS_BY_CATEGORY,
   ItemModifiers,
+  MAX_ITEM_NOTE_LENGTH,
   UnavailableComboRef,
   isMainDish,
 } from '@/lib/kiosk/cart';
@@ -25,6 +26,7 @@ interface CartItemCardProps {
   isUnavailable?: boolean;
   unavailableComboRefs?: UnavailableComboRef[];
   modifiers: ItemModifiers;
+  note?: string;
   isCustomizing: boolean;
   openSwapPicker: SwapPickerTarget | null;
   onAdd: (product: Product) => void;
@@ -43,6 +45,7 @@ interface CartItemCardProps {
   onToggleCustomizing: (productId: string | null) => void;
   onToggleExclusion: (productId: string, exclusion: string) => void;
   onToggleExtra: (productId: string, extraId: string) => void;
+  onSetNote?: (productId: string, note: string) => void;
 }
 
 /** Displays a cart item row with delayed thumbnail preview, steppers, per-unit combo slots, and recipe modifier chips. */
@@ -57,6 +60,7 @@ export function CartItemCard({
   isUnavailable = false,
   unavailableComboRefs = [],
   modifiers,
+  note = '',
   isCustomizing,
   openSwapPicker,
   onAdd,
@@ -70,6 +74,7 @@ export function CartItemCard({
   onToggleCustomizing,
   onToggleExclusion,
   onToggleExtra,
+  onSetNote,
 }: CartItemCardProps) {
   const isMain = isMainDish(product.category_id);
   const availableExclusions =
@@ -143,28 +148,37 @@ export function CartItemCard({
             )}
           </div>
 
-          {/* Active Customization Badges */}
-          {(modifiers.without.length > 0 || modifiers.extras.length > 0) && (
-            <div className="flex flex-wrap gap-1 mt-1.5">
-              {modifiers.without.map((w) => (
-                <span
-                  key={w}
-                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 border border-red-500/20 line-through"
-                >
-                  {w}
-                </span>
-              ))}
-              {modifiers.extras.map((extraId) => {
-                const extra = AVAILABLE_EXTRAS.find((e) => e.id === extraId);
-                return (
-                  <span
-                    key={extraId}
-                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-bold"
-                  >
-                    +{extra?.name}
-                  </span>
-                );
-              })}
+          {/* Active Customization Badges & Note Preview */}
+          {(modifiers.without.length > 0 || modifiers.extras.length > 0 || note.trim().length > 0) && (
+            <div className="space-y-1 mt-1.5">
+              {(modifiers.without.length > 0 || modifiers.extras.length > 0) && (
+                <div className="flex flex-wrap gap-1">
+                  {modifiers.without.map((w) => (
+                    <span
+                      key={w}
+                      className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 border border-red-500/20 line-through"
+                    >
+                      {w}
+                    </span>
+                  ))}
+                  {modifiers.extras.map((extraId) => {
+                    const extra = AVAILABLE_EXTRAS.find((e) => e.id === extraId);
+                    return (
+                      <span
+                        key={extraId}
+                        className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-bold"
+                      >
+                        +{extra?.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {note.trim().length > 0 && (
+                <p className="text-[10px] font-mono text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded px-2 py-0.5 line-clamp-2">
+                  📝 {note.trim()}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -286,6 +300,31 @@ export function CartItemCard({
                 })}
               </div>
             </div>
+
+            {onSetNote && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor={`note-${product.id}`}
+                    className="text-[10px] font-mono uppercase tracking-wider text-neutral-400"
+                  >
+                    📝 Nota para cocina (opcional):
+                  </label>
+                  <span className="text-[10px] font-mono text-neutral-500">
+                    {note.length}/{MAX_ITEM_NOTE_LENGTH}
+                  </span>
+                </div>
+                <textarea
+                  id={`note-${product.id}`}
+                  rows={2}
+                  maxLength={MAX_ITEM_NOTE_LENGTH}
+                  value={note}
+                  onChange={(e) => onSetNote(product.id, e.target.value)}
+                  placeholder="Ej: Bien cocida, salsas aparte, sin picante..."
+                  className="w-full rounded-lg bg-[#14141c] border border-white/[0.1] focus:border-amber-500/50 focus:outline-none px-2.5 py-1.5 text-xs text-neutral-100 placeholder-neutral-500 resize-none"
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

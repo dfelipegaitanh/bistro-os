@@ -6,6 +6,7 @@ import type { CategoryWithProducts, Product } from '../types/domain.ts';
 import {
   COMBO_DISCOUNT_CAD,
   INITIAL_IDEMPOTENCY_STATE,
+  MAX_ITEM_NOTE_LENGTH,
   buildComboOptions,
   buildOrderItemsPayload,
   buildProductsById,
@@ -13,6 +14,7 @@ import {
   computeMainComboStats,
   ensureIdempotencyKey,
   isMainDish,
+  normalizeItemNote,
   onCartMutated,
   onOrderSubmissionError,
   reconcileCartWithCatalog,
@@ -564,4 +566,60 @@ test('idempotency key session matrix: persists across retries/5xx/network errors
   const ensuredFromEmpty = ensureIdempotencyKey(state, gen);
   assert.equal(ensuredFromEmpty.key, 'uuid-4');
   assert.equal(ensuredFromEmpty.state.key, 'uuid-4');
+});
+
+test('normalizeItemNote and buildOrderItemsPayload handle per-item notes (combo + solo, trim, omit blank, cap 240 chars)', () => {
+  assert.equal(MAX_ITEM_NOTE_LENGTH, 240);
+  assert.equal(normalizeItemNote(undefined), undefined);
+  assert.equal(normalizeItemNote('    '), undefined);
+  assert.equal(normalizeItemNote('  Salsas aparte  '), 'Salsas aparte');
+
+  const longNote = 'x'.repeat(300);
+  assert.equal(normalizeItemNote(longNote)?.length, 240);
+
+  const productsById = buildProductsById(parseSeedCatalog());
+  const burger = productsById.get('bogotana-clasica')!;
+  const pizza = productsById.get('pizza-pepperoni-doble')!;
+  const drink = productsById.get('soda-lulo')!;
+
+  const cart = new Map<string, CartEntry>([
+    [burger.id, { product: burger, quantity: 2 }],
+    [pizza.id, { product: pizza, quantity: 1 }],
+    [drink.id, { product: drink, quantity: 1 }],
+  ]);
+  const combos = new Map<string, ComboItemConfig[]>([
+    [burger.id, [{ sideId: 'papas-rusticas', drinkId: 'limonada-panela' }]],
+  ]);
+  const notes = new Map<string, string>([
+    [burger.id, '  Bien cocida, salsas aparte  '],
+    [pizza.id, longNote],
+    [drink.id, '   '],
+  ]);
+
+  const payload = buildOrderItemsPayload(cart, combos, new Map(), notes);
+  assert.equal(payload.length, 4);
+
+  // Combo parent line carries trimmed note
+  assert.equal(payload[0].product_id, burger.id);
+  assert.equal(payload[0].notes, 'Bien cocida, salsas aparte');
+  assert.equal(payload[0].combo_children?.length, 2);
+
+  // Solo burger line carries same trimmed note
+  assert.equal(payload[1].product_id, burger.id);
+  assert.equal(payload[1].notes, 'Bien cocida, salsas aparte');
+
+  // Pizza note is capped at 240 chars
+  assert.equal(payload[2].product_id, pizza.id);
+  assert.equal(payload[2].notes?.length, 240);
+
+  // Whitespace-only note on drink is omitted completely
+  assert.equal(payload[3].product_id, drink.id);
+  assert.equal('notes' in payload[3], false);
+
+  // OrderConfirmedModal renders item.notes in ticket summary
+  const modalSrc = fs.readFileSync(
+    path.join(ROOT_DIR, 'app', 'kiosk', '_components', 'OrderConfirmedModal.tsx'),
+    'utf8'
+  );
+  assert.match(modalSrc, /item\.notes/);
 });

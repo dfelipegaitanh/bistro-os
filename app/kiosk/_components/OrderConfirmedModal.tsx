@@ -70,6 +70,11 @@ export function OrderConfirmedModal({ order, countdown, onReset }: OrderConfirme
                     ].join(' · ')}
                   </p>
                 )}
+                {item.notes && item.notes.trim().length > 0 && (
+                  <p className="text-[10px] font-mono text-amber-300/90 mt-0.5">
+                    📝 Nota: {item.notes.trim()}
+                  </p>
+                )}
               </div>
             );
           })}

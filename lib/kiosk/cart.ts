@@ -93,6 +93,7 @@ export interface MainComboStats {
 }
 
 export const COMBO_DISCOUNT_CAD = 1.5;
+export const MAX_ITEM_NOTE_LENGTH = 240;
 
 export const EXCLUSIONS_BY_CATEGORY: Record<string, string[]> = {
   burgers: ['Sin Cebolla', 'Sin Tomate', 'Sin Salsas', 'Sin Lechuga'],
@@ -336,16 +337,24 @@ function toModifiersInput(mods?: ItemModifiers): OrderItemModifiersInput | undef
   };
 }
 
-/** Builds structured API order lines preserving recipe modifiers and explicit parent-child combo bundles. */
+export function normalizeItemNote(raw?: string | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().slice(0, MAX_ITEM_NOTE_LENGTH);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** Builds structured API order lines preserving recipe modifiers, notes, and explicit parent-child combo bundles. */
 export function buildOrderItemsPayload(
   cart: Map<string, CartEntry>,
   combosByProduct: Map<string, ComboItemConfig[]>,
-  itemModifiers: Map<string, ItemModifiers>
+  itemModifiers: Map<string, ItemModifiers>,
+  itemNotes?: Map<string, string>
 ): OrderItemInput[] {
   const payload: OrderItemInput[] = [];
 
   for (const [prodId, entry] of cart.entries()) {
     const modifiers = toModifiersInput(itemModifiers.get(prodId));
+    const notes = normalizeItemNote(itemNotes?.get(prodId));
     const rawCombos = isMainDish(entry.product.category_id) ? combosByProduct.get(prodId) || [] : [];
     const activeCombos = rawCombos.slice(0, entry.quantity);
 
@@ -354,6 +363,7 @@ export function buildOrderItemsPayload(
         product_id: prodId,
         quantity: 1,
         ...(modifiers ? { modifiers } : {}),
+        ...(notes ? { notes } : {}),
         combo_children: [
           { product_id: combo.sideId },
           { product_id: combo.drinkId },
@@ -367,6 +377,7 @@ export function buildOrderItemsPayload(
         product_id: prodId,
         quantity: soloQty,
         ...(modifiers ? { modifiers } : {}),
+        ...(notes ? { notes } : {}),
       });
     }
   }

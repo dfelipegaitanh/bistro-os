@@ -9,6 +9,7 @@ import {
   INITIAL_IDEMPOTENCY_STATE,
   IdempotencySessionState,
   ItemModifiers,
+  MAX_ITEM_NOTE_LENGTH,
   ReconcileResult,
   computeCartTotals,
   computeMainComboStats,
@@ -55,6 +56,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
 
   const [cart, setCart] = useState<Map<string, CartEntry>>(new Map());
   const [itemModifiers, setItemModifiers] = useState<Map<string, ItemModifiers>>(new Map());
+  const [itemNotes, setItemNotes] = useState<Map<string, string>>(new Map());
   const [combosByProduct, setCombosByProduct] = useState<Map<string, ComboItemConfig[]>>(new Map());
   const [customizingProductId, setCustomizingProductId] = useState<string | null>(null);
   const [openSwapPicker, setOpenSwapPicker] = useState<SwapPickerTarget | null>(null);
@@ -82,6 +84,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
       };
       setCart(persisted.cart);
       setItemModifiers(persisted.itemModifiers);
+      setItemNotes(persisted.itemNotes);
       setCombosByProduct(persisted.combosByProduct);
       setOrderIdempotencyKey(persisted.orderIdempotencyKey);
     }
@@ -94,10 +97,11 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     savePersistedCart({
       cart,
       itemModifiers,
+      itemNotes,
       combosByProduct,
       orderIdempotencyKey,
     });
-  }, [hasHydratedStorage, cart, itemModifiers, combosByProduct, orderIdempotencyKey]);
+  }, [hasHydratedStorage, cart, itemModifiers, itemNotes, combosByProduct, orderIdempotencyKey]);
 
   const updateIdempotencyState = useCallback(
     (updater: (prev: IdempotencySessionState) => IdempotencySessionState) => {
@@ -179,6 +183,12 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
           mNext.delete(productId);
           return mNext;
         });
+        setItemNotes((nPrev) => {
+          if (!nPrev.has(productId)) return nPrev;
+          const nNext = new Map(nPrev);
+          nNext.delete(productId);
+          return nNext;
+        });
         setOpenSwapPicker((prev) => (prev?.productId === productId ? null : prev));
       } else {
         const newQty = currentEntry.quantity - 1;
@@ -211,6 +221,12 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
         next.delete(productId);
         return next;
       });
+      setItemNotes((prev) => {
+        if (!prev.has(productId)) return prev;
+        const next = new Map(prev);
+        next.delete(productId);
+        return next;
+      });
       setCombosByProduct((prev) => {
         const next = new Map(prev);
         next.delete(productId);
@@ -228,6 +244,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
   const clearAll = useCallback(() => {
     setCart(new Map());
     setItemModifiers(new Map());
+    setItemNotes(new Map());
     setCombosByProduct(new Map());
     setCustomizingProductId(null);
     setOpenSwapPicker(null);
@@ -354,6 +371,25 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     [updateIdempotencyState]
   );
 
+  const setItemNote = useCallback(
+    (productId: string, note: string) => {
+      const capped = note.slice(0, MAX_ITEM_NOTE_LENGTH);
+      setItemNotes((prev) => {
+        const next = new Map(prev);
+        if (capped.length === 0) {
+          next.delete(productId);
+        } else {
+          next.set(productId, capped);
+        }
+        return next;
+      });
+      updateIdempotencyState((prev) =>
+        onCartMutated(prev, cartRef.current.size, generateIdempotencyUuid)
+      );
+    },
+    [updateIdempotencyState]
+  );
+
   const reconcileWithCatalog = useCallback(
     (liveProductsById: Map<string, Product>, liveComboOptions: ComboOptionsBundle): ReconcileResult => {
       const result = reconcileCartWithCatalog(
@@ -410,6 +446,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
   return {
     cart,
     itemModifiers,
+    itemNotes,
     combosByProduct,
     orderIdempotencyKey,
     hasHydratedStorage,
@@ -435,6 +472,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     updateComboSlotField,
     toggleExclusion,
     toggleExtra,
+    setItemNote,
     comboStats,
     totals,
   };

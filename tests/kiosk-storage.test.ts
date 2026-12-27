@@ -66,13 +66,17 @@ test('serializeCartState + deserializeCartState roundtrips full cart, modifiers,
   const itemModifiers = new Map<string, ItemModifiers>([
     [burger.id, { without: ['Sin Cebolla'], extras: ['doble-queso'] }],
   ]);
+  const itemNotes = new Map<string, string>([
+    [burger.id, 'Salsas aparte, bien cocida'],
+    [pizza.id, 'Cortar en 8 porciones'],
+  ]);
   const combosByProduct = new Map<string, ComboItemConfig[]>([
     [burger.id, [{ sideId: 'papas-rusticas', drinkId: 'limonada-panela' }]],
   ]);
   const orderIdempotencyKey = '11111111-2222-4333-8444-555555555555';
 
   assert.equal(
-    savePersistedCart({ cart, itemModifiers, combosByProduct, orderIdempotencyKey }, storage),
+    savePersistedCart({ cart, itemModifiers, itemNotes, combosByProduct, orderIdempotencyKey }, storage),
     true
   );
 
@@ -90,6 +94,8 @@ test('serializeCartState + deserializeCartState roundtrips full cart, modifiers,
     without: ['Sin Cebolla'],
     extras: ['doble-queso'],
   });
+  assert.equal(loaded.itemNotes.get(burger.id), 'Salsas aparte, bien cocida');
+  assert.equal(loaded.itemNotes.get(pizza.id), 'Cortar en 8 porciones');
   assert.deepEqual(loaded.combosByProduct.get(burger.id), [
     { sideId: 'papas-rusticas', drinkId: 'limonada-panela' },
   ]);
@@ -220,6 +226,38 @@ test('deserializeCartState and loadPersistedCart tolerate corrupted JSON, wrong 
   });
   assert.equal(sanitized.combosByProduct.get('bogotana-clasica')?.length, 1);
   assert.equal(sanitized.orderIdempotencyKey, 'uuid-keep');
+  assert.equal(sanitized.itemNotes.size, 0);
+
+  // Notes sanitization: prunes orphaned notes, drops blanks, and caps at 240 chars
+  const sanitizedNotes = deserializeCartState(
+    JSON.stringify({
+      version: 1,
+      cart: [
+        [
+          'bogotana-clasica',
+          {
+            product: makeProduct({
+              id: 'bogotana-clasica',
+              category_id: 'burgers',
+              name: 'Bogotana',
+              base_price: 16.5,
+            }),
+            quantity: 1,
+          },
+        ],
+      ],
+      itemModifiers: [],
+      itemNotes: [
+        ['orphan-id', 'Debe eliminarse'],
+        ['bogotana-clasica', 'a'.repeat(300)],
+      ],
+      combosByProduct: [],
+      orderIdempotencyKey: 'uuid-notes',
+    })
+  );
+  assert.ok(sanitizedNotes);
+  assert.equal(sanitizedNotes.itemNotes.has('orphan-id'), false);
+  assert.equal(sanitizedNotes.itemNotes.get('bogotana-clasica')?.length, 240);
 });
 
 test('reconciling hydrated localStorage cart against updated catalog detects 86 items, sold-out combo children, and price changes', () => {
