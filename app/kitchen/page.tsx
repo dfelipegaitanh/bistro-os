@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { OrderItemDetail, OrderSummary, OrderStatus } from '@/types/domain';
 import {
@@ -31,7 +31,14 @@ import {
   applyOrderCreatedEvent,
   applyOrderStatusChangedEvent,
   canUndoTransition,
+  isActiveOrderStatus,
 } from '@/lib/kitchen/orderLifecycle';
+import {
+  KITCHEN_STATIONS,
+  KitchenStation,
+  countOrdersByStation,
+  filterOrdersByStation,
+} from '@/lib/kitchen/stations';
 import { OrderTicketCard } from './_components/OrderTicketCard';
 import { RecipeQuickDrawer } from './_components/RecipeQuickDrawer';
 import { OrderHistoryDrawer } from './_components/OrderHistoryDrawer';
@@ -58,6 +65,10 @@ export default function KitchenPage() {
   const [historyLoading, setHistoryLoading] = useState<boolean>(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [reopeningOrderId, setReopeningOrderId] = useState<string | null>(null);
+  const [activeStation, setActiveStation] = useState<KitchenStation>('all');
+
+  const ordersRef = useRef<OrderSummary[]>(orders);
+  ordersRef.current = orders;
 
   const soundEnabledRef = useRef<boolean>(true);
   soundEnabledRef.current = soundEnabled;
@@ -230,18 +241,19 @@ export default function KitchenPage() {
         ORDER_STATUS_CHANGED: (e: MessageEvent) => {
           try {
             const payload = JSON.parse(e.data);
-            let shouldRefetch = false;
-            setOrders((prev) => {
-              const result = applyOrderStatusChangedEvent(prev, {
-                order_id: payload.order_id,
-                new_status: payload.new_status,
-                updated_at: payload.updated_at,
-                order: payload.order,
-              });
-              shouldRefetch = result.needsRefetch;
-              return result.orders;
-            });
-            if (shouldRefetch) {
+            const statusPayload = {
+              order_id: payload.order_id as string,
+              new_status: payload.new_status as OrderStatus,
+              updated_at: payload.updated_at as string | undefined,
+              order: payload.order as OrderSummary | undefined,
+            };
+            const missingActiveOrder =
+              isActiveOrderStatus(statusPayload.new_status) &&
+              !statusPayload.order &&
+              !ordersRef.current.some((o) => o.id === statusPayload.order_id);
+
+            setOrders((prev) => applyOrderStatusChangedEvent(prev, statusPayload).orders);
+            if (missingActiveOrder) {
               fetchOrders();
             }
             if (historyOpenRef.current) {
@@ -294,18 +306,19 @@ export default function KitchenPage() {
         const data = await res.json();
         if (res.ok && data.success) {
           const updatedOrder: OrderSummary | undefined = data.order;
-          let shouldRefetch = false;
-          setOrders((prev) => {
-            const result = applyOrderStatusChangedEvent(prev, {
-              order_id: order.id,
-              new_status: nextStatus,
-              updated_at: updatedOrder?.updated_at,
-              order: updatedOrder,
-            });
-            shouldRefetch = result.needsRefetch;
-            return result.orders;
-          });
-          if (shouldRefetch) {
+          const statusPayload = {
+            order_id: order.id,
+            new_status: nextStatus,
+            updated_at: updatedOrder?.updated_at,
+            order: updatedOrder,
+          };
+          const missingActiveOrder =
+            isActiveOrderStatus(nextStatus) &&
+            !updatedOrder &&
+            !ordersRef.current.some((o) => o.id === order.id);
+
+          setOrders((prev) => applyOrderStatusChangedEvent(prev, statusPayload).orders);
+          if (missingActiveOrder) {
             fetchOrders();
           }
           if (offerUndo && canUndoTransition(oldStatus, nextStatus)) {
@@ -360,9 +373,15 @@ export default function KitchenPage() {
     [transitionOrderStatus]
   );
 
-  const pendingOrders = orders.filter((o) => o.status === 'PENDING');
-  const inPrepOrders = orders.filter((o) => o.status === 'IN_PREP');
-  const readyOrders = orders.filter((o) => o.status === 'READY');
+  const stationCounts = useMemo(() => countOrdersByStation(orders), [orders]);
+  const visibleOrders = useMemo(
+    () => filterOrdersByStation(orders, activeStation),
+    [orders, activeStation]
+  );
+
+  const pendingOrders = visibleOrders.filter((o) => o.status === 'PENDING');
+  const inPrepOrders = visibleOrders.filter((o) => o.status === 'IN_PREP');
+  const readyOrders = visibleOrders.filter((o) => o.status === 'READY');
 
   const audioStatus = deriveAudioStatus(soundEnabled, audioUnlocked);
   const wakeLockStatus = deriveWakeLockStatus(wakeLockSupported, wakeLockActive);
@@ -467,6 +486,41 @@ export default function KitchenPage() {
         </div>
       </header>
 
+      {/* Kitchen Station Filter Bar */}
+      <div className="border-b border-white/[0.06] bg-[#0c0c10]/90 px-6 py-2.5">
+        <div className="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-500 mr-1 flex-shrink-0">
+            Estación:
+          </span>
+          {KITCHEN_STATIONS.map((station) => {
+            const isSelected = activeStation === station.id;
+            const count = stationCounts[station.id];
+            return (
+              <button
+                key={station.id}
+                type="button"
+                onClick={() => setActiveStation(station.id)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-mono font-semibold transition-all whitespace-nowrap flex items-center gap-1.5 border ${
+                  isSelected
+                    ? 'bg-amber-500 text-black border-amber-400 shadow-md shadow-amber-500/20'
+                    : 'bg-[#14141a] text-neutral-300 hover:text-white hover:bg-[#1a1a22] border-white/[0.08]'
+                }`}
+              >
+                <span>{station.icon}</span>
+                <span>{station.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                    isSelected ? 'bg-black/20 text-black' : 'bg-white/[0.06] text-neutral-400'
+                  }`}
+                >
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* 3-Column Kanban Board */}
       <main className="flex-1 p-6 grid grid-cols-1 md:grid-cols-3 gap-6 max-w-7xl mx-auto w-full">
         {/* Column 1: PENDING */}
@@ -493,6 +547,7 @@ export default function KitchenPage() {
                 <OrderTicketCard
                   key={order.id}
                   order={order}
+                  activeStation={activeStation}
                   actionLabel="Comenzar Preparación"
                   actionColor="bg-amber-500 hover:bg-amber-400 text-black"
                   onAction={() => transitionOrderStatus(order, 'IN_PREP')}
@@ -528,6 +583,7 @@ export default function KitchenPage() {
                 <OrderTicketCard
                   key={order.id}
                   order={order}
+                  activeStation={activeStation}
                   actionLabel="Marcar Listo"
                   actionColor="bg-blue-500 hover:bg-blue-400 text-white"
                   onAction={() => transitionOrderStatus(order, 'READY')}
@@ -563,6 +619,7 @@ export default function KitchenPage() {
                 <OrderTicketCard
                   key={order.id}
                   order={order}
+                  activeStation={activeStation}
                   actionLabel="Entregar al Cliente"
                   actionColor="bg-emerald-500 hover:bg-emerald-400 text-black"
                   onAction={() => transitionOrderStatus(order, 'SERVED')}

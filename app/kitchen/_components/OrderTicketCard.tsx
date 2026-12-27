@@ -3,6 +3,12 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { OrderItemDetail, OrderSummary } from '@/types/domain';
 import { groupOrderItemsForTicket } from '@/lib/kitchen/recipeDrawer';
+import {
+  KitchenStation,
+  doesItemMatchStation,
+  getStationForOrderItem,
+  getStationMeta,
+} from '@/lib/kitchen/stations';
 import { TicketTimer } from './TicketTimer';
 
 function ItemModifiersBadges({ item }: { item: OrderItemDetail }) {
@@ -45,6 +51,7 @@ function ItemModifiersBadges({ item }: { item: OrderItemDetail }) {
 
 export interface OrderTicketCardProps {
   order: OrderSummary;
+  activeStation?: KitchenStation;
   actionLabel: string;
   actionColor: string;
   onAction: () => void;
@@ -52,9 +59,10 @@ export interface OrderTicketCardProps {
   onInspectRecipe: (order: OrderSummary, item: OrderItemDetail) => void;
 }
 
-/** Single Kanban ticket card in /kitchen with clickable dish names and 2-tap inline cancellation. */
+/** Single Kanban ticket card in /kitchen with clickable dish names, station emphasis, and 2-tap inline cancel. */
 export const OrderTicketCard = React.memo(function OrderTicketCard({
   order,
+  activeStation = 'all',
   actionLabel,
   actionColor,
   onAction,
@@ -62,6 +70,7 @@ export const OrderTicketCard = React.memo(function OrderTicketCard({
   onInspectRecipe,
 }: OrderTicketCardProps) {
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const isFilteredByStation = activeStation !== 'all';
 
   useEffect(() => {
     if (!confirmingCancel) return;
@@ -96,58 +105,107 @@ export const OrderTicketCard = React.memo(function OrderTicketCard({
         {parents.map((item) => {
           const comboChildren = childrenByParent.get(item.id) || [];
           const isComboParent = comboChildren.length > 0;
+          const parentMatches = doesItemMatchStation(item, activeStation);
+          const parentStation = getStationForOrderItem(item);
+          const parentStationLabel = parentStation ? getStationMeta(parentStation).shortLabel : null;
+
           return (
             <div key={item.id} className="space-y-1">
-              <div className="flex items-start justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => onInspectRecipe(order, item)}
-                  title="Ver receta rápida sin salir de cocina"
-                  className="text-left text-white hover:text-amber-300 font-medium flex items-start gap-1.5 group transition-colors"
-                >
-                  <strong className="text-amber-400 font-mono flex-shrink-0">
-                    {item.quantity}x
-                  </strong>
-                  <span className="group-hover:underline leading-snug">{item.product_name}</span>
-                  <span
-                    className="text-[11px] opacity-60 group-hover:opacity-100 flex-shrink-0"
-                    aria-hidden="true"
+              <div
+                className={`rounded-lg transition-opacity ${
+                  isFilteredByStation
+                    ? parentMatches
+                      ? 'bg-amber-500/[0.1] border border-amber-500/35 px-2 py-1.5'
+                      : 'opacity-40 px-1 py-0.5'
+                    : ''
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onInspectRecipe(order, item)}
+                    title="Ver receta rápida sin salir de cocina"
+                    className="text-left text-white hover:text-amber-300 font-medium flex items-start gap-1.5 group transition-colors"
                   >
-                    📖
-                  </span>
-                </button>
-                {isComboParent && (
-                  <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex-shrink-0">
-                    Combo
-                  </span>
-                )}
-              </div>
+                    <strong className="text-amber-400 font-mono flex-shrink-0">
+                      {item.quantity}x
+                    </strong>
+                    <span className="group-hover:underline leading-snug">{item.product_name}</span>
+                    <span
+                      className="text-[11px] opacity-60 group-hover:opacity-100 flex-shrink-0"
+                      aria-hidden="true"
+                    >
+                      📖
+                    </span>
+                  </button>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    {isFilteredByStation && !parentMatches && parentStationLabel && (
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-neutral-400">
+                        {parentStationLabel}
+                      </span>
+                    )}
+                    {isComboParent && (
+                      <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                        Combo
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-              <ItemModifiersBadges item={item} />
+                <ItemModifiersBadges item={item} />
+              </div>
 
               {isComboParent && (
                 <div className="pl-5 space-y-1 border-l border-amber-500/30 ml-2 mt-1">
-                  {comboChildren.map((child) => (
-                    <div key={child.id}>
-                      <button
-                        type="button"
-                        onClick={() => onInspectRecipe(order, child)}
-                        title="Ver receta rápida de este acompañamiento/bebida"
-                        className="text-[11px] text-neutral-300 hover:text-amber-300 flex items-center gap-1 group transition-colors text-left"
+                  {comboChildren.map((child) => {
+                    const childMatches = doesItemMatchStation(child, activeStation);
+                    const childStation = getStationForOrderItem(child);
+                    const childStationLabel = childStation
+                      ? getStationMeta(childStation).shortLabel
+                      : null;
+
+                    return (
+                      <div
+                        key={child.id}
+                        className={`rounded-md transition-opacity ${
+                          isFilteredByStation
+                            ? childMatches
+                              ? 'bg-amber-500/[0.12] border border-amber-500/40 px-2 py-1'
+                              : 'opacity-40 px-1 py-0.5'
+                            : ''
+                        }`}
                       >
-                        <span className="text-amber-400/70">↳</span>
-                        <strong className="font-mono text-neutral-400">{child.quantity}x</strong>
-                        <span className="group-hover:underline">{child.product_name}</span>
-                        <span
-                          className="text-[10px] opacity-50 group-hover:opacity-100"
-                          aria-hidden="true"
-                        >
-                          📖
-                        </span>
-                      </button>
-                      <ItemModifiersBadges item={child} />
-                    </div>
-                  ))}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onInspectRecipe(order, child)}
+                            title="Ver receta rápida de este acompañamiento/bebida"
+                            className={`text-[11px] hover:text-amber-300 flex items-center gap-1 group transition-colors text-left ${
+                              isFilteredByStation && childMatches
+                                ? 'text-white font-semibold'
+                                : 'text-neutral-300'
+                            }`}
+                          >
+                            <span className="text-amber-400/70">↳</span>
+                            <strong className="font-mono text-neutral-400">{child.quantity}x</strong>
+                            <span className="group-hover:underline">{child.product_name}</span>
+                            <span
+                              className="text-[10px] opacity-50 group-hover:opacity-100"
+                              aria-hidden="true"
+                            >
+                              📖
+                            </span>
+                          </button>
+                          {isFilteredByStation && !childMatches && childStationLabel && (
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-neutral-400 flex-shrink-0">
+                              {childStationLabel}
+                            </span>
+                          )}
+                        </div>
+                        <ItemModifiersBadges item={child} />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

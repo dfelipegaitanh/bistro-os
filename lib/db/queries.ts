@@ -24,6 +24,7 @@ const EXTRAS_BY_ID = new Map(AVAILABLE_EXTRAS.map((e) => [e.id, e]));
 
 const ORDER_ITEMS_SELECT_SQL = `
   SELECT oi.id, oi.order_id, oi.product_id, p.name as product_name,
+         p.category_id,
          oi.quantity, oi.unit_price, oi.subtotal, oi.modifiers,
          oi.notes, oi.combo_parent_id, oi.status
   FROM order_items oi
@@ -59,6 +60,7 @@ function mapOrderItemRow(row: any): OrderItemDetail {
     id: row.id,
     product_id: row.product_id,
     product_name: row.product_name,
+    category_id: row.category_id || undefined,
     quantity: Number(row.quantity),
     unit_price: Number(row.unit_price),
     subtotal: Number(row.subtotal),
@@ -251,6 +253,7 @@ export async function fetchFullOrderByIdempotencyKey(
 interface ProcessedLineItem {
   product_id: string;
   product_name: string;
+  category_id: string;
   quantity: number;
   unit_price: number;
   subtotal: number;
@@ -259,6 +262,7 @@ interface ProcessedLineItem {
   children: Array<{
     product_id: string;
     product_name: string;
+    category_id: string;
     quantity: number;
     unit_price: number;
     subtotal: number;
@@ -358,6 +362,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
         processedChildren.push({
           product_id: childProd.id,
           product_name: childProd.name,
+          category_id: childProd.category_id,
           quantity: 1,
           unit_price: childUnitPrice,
           subtotal: childUnitPrice,
@@ -372,6 +377,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
     processedItems.push({
       product_id: prod.id,
       product_name: prod.name,
+      category_id: prod.category_id,
       quantity: item.quantity,
       unit_price: unitPrice,
       subtotal,
@@ -424,6 +430,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
         id: parentId,
         product_id: pItem.product_id,
         product_name: pItem.product_name,
+        category_id: pItem.category_id,
         quantity: pItem.quantity,
         unit_price: pItem.unit_price,
         subtotal: pItem.subtotal,
@@ -454,6 +461,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
           id: childInsert.rows[0].id,
           product_id: child.product_id,
           product_name: child.product_name,
+          category_id: child.category_id,
           quantity: child.quantity,
           unit_price: child.unit_price,
           subtotal: child.subtotal,

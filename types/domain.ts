@@ -44,6 +44,7 @@ export interface OrderItemDetail {
   id: string;
   product_id: string;
   product_name: string;
+  category_id?: string;
   quantity: number;
   unit_price: number;
   subtotal: number;
