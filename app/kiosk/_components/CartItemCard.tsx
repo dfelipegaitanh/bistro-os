@@ -6,12 +6,12 @@ import {
   AVAILABLE_EXTRAS,
   ComboItemConfig,
   ComboOption,
-  EXCLUSIONS_BY_CATEGORY,
   ItemModifiers,
   MAX_ITEM_NOTE_LENGTH,
   UnavailableComboRef,
   isMainDish,
 } from '@/lib/kiosk/cart';
+import { getExclusionsForProduct } from '@/lib/kiosk/exclusions';
 import { SwapPickerTarget } from '../_hooks/useKioskCart';
 import { ComboBundleSection } from './ComboBundleSection';
 
@@ -77,8 +77,7 @@ export function CartItemCard({
   onSetNote,
 }: CartItemCardProps) {
   const isMain = isMainDish(product.category_id);
-  const availableExclusions =
-    EXCLUSIONS_BY_CATEGORY[product.category_id] || EXCLUSIONS_BY_CATEGORY['default'];
+  const availableExclusions = getExclusionsForProduct(product.id, product.category_id);
 
   return (
     <div
