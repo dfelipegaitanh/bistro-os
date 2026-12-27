@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { OrderItemDetail, OrderSummary } from '@/types/domain';
 import { groupOrderItemsForTicket } from '@/lib/kitchen/recipeDrawer';
 import { TicketTimer } from './TicketTimer';
@@ -48,17 +48,27 @@ export interface OrderTicketCardProps {
   actionLabel: string;
   actionColor: string;
   onAction: () => void;
+  onCancel?: () => void;
   onInspectRecipe: (order: OrderSummary, item: OrderItemDetail) => void;
 }
 
-/** Single Kanban ticket card in /kitchen with clickable dish names that open the quick recipe drawer. */
+/** Single Kanban ticket card in /kitchen with clickable dish names and 2-tap inline cancellation. */
 export const OrderTicketCard = React.memo(function OrderTicketCard({
   order,
   actionLabel,
   actionColor,
   onAction,
+  onCancel,
   onInspectRecipe,
 }: OrderTicketCardProps) {
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+
+  useEffect(() => {
+    if (!confirmingCancel) return;
+    const timer = setTimeout(() => setConfirmingCancel(false), 5000);
+    return () => clearTimeout(timer);
+  }, [confirmingCancel]);
+
   const { parents, childrenByParent } = useMemo(
     () => groupOrderItemsForTicket(order.items),
     [order.items]
@@ -145,14 +155,53 @@ export const OrderTicketCard = React.memo(function OrderTicketCard({
         })}
       </div>
 
-      {/* Action Button */}
-      <button
-        type="button"
-        onClick={onAction}
-        className={`w-full py-2.5 rounded-lg font-bold text-xs tracking-wide shadow-md transition-all active:scale-[0.98] ${actionColor}`}
-      >
-        {actionLabel} →
-      </button>
+      {/* Action Buttons + 2-tap Inline Cancel */}
+      <div className="space-y-2">
+        <button
+          type="button"
+          onClick={onAction}
+          className={`w-full py-2.5 rounded-lg font-bold text-xs tracking-wide shadow-md transition-all active:scale-[0.98] ${actionColor}`}
+        >
+          {actionLabel} →
+        </button>
+
+        {onCancel && (
+          confirmingCancel ? (
+            <div className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-red-950/50 border border-red-500/45 text-[11px] font-mono">
+              <span className="text-red-200 px-1 truncate">
+                ¿Cancelar #{order.order_number}?
+              </span>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmingCancel(false);
+                    onCancel();
+                  }}
+                  className="px-2.5 py-1 rounded bg-red-500 hover:bg-red-400 text-white font-bold transition-colors"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingCancel(false)}
+                  className="px-2 py-1 rounded bg-white/[0.08] hover:bg-white/[0.14] text-neutral-300 transition-colors"
+                >
+                  No
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmingCancel(true)}
+              className="w-full py-1.5 rounded-lg text-[11px] font-mono text-red-400/80 hover:text-red-300 hover:bg-red-500/10 border border-white/[0.05] hover:border-red-500/30 transition-all"
+            >
+              ✕ Cancelar orden
+            </button>
+          )
+        )}
+      </div>
     </div>
   );
 });

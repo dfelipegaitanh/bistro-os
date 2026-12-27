@@ -25,8 +25,23 @@ import {
   RecipeDrawerTarget,
   createRecipeDrawerTarget,
 } from '@/lib/kitchen/recipeDrawer';
+import {
+  ORDER_STATUS_LABELS,
+  UNDO_TOAST_DURATION_MS,
+  applyOrderCreatedEvent,
+  applyOrderStatusChangedEvent,
+  canUndoTransition,
+} from '@/lib/kitchen/orderLifecycle';
 import { OrderTicketCard } from './_components/OrderTicketCard';
 import { RecipeQuickDrawer } from './_components/RecipeQuickDrawer';
+import { OrderHistoryDrawer } from './_components/OrderHistoryDrawer';
+
+interface UndoToastState {
+  orderId: string;
+  orderNumber: number;
+  oldStatus: OrderStatus;
+  newStatus: OrderStatus;
+}
 
 export default function KitchenPage() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -36,9 +51,21 @@ export default function KitchenPage() {
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const [wakeLockSupported, setWakeLockSupported] = useState<boolean>(false);
   const [recipeDrawerTarget, setRecipeDrawerTarget] = useState<RecipeDrawerTarget | null>(null);
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const [undoBusy, setUndoBusy] = useState<boolean>(false);
+  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [historyOrders, setHistoryOrders] = useState<OrderSummary[]>([]);
+  const [historyLoading, setHistoryLoading] = useState<boolean>(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [reopeningOrderId, setReopeningOrderId] = useState<string | null>(null);
 
   const soundEnabledRef = useRef<boolean>(true);
   soundEnabledRef.current = soundEnabled;
+
+  const historyOpenRef = useRef<boolean>(false);
+  historyOpenRef.current = historyOpen;
+
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const wakeLockDesiredRef = useRef<boolean>(true);
 
@@ -53,6 +80,53 @@ export default function KitchenPage() {
     } catch (err) {
       console.error('Error fetching kitchen orders:', err);
     }
+  }, []);
+
+  const fetchHistory = useCallback(async () => {
+    setHistoryLoading(true);
+    setHistoryError(null);
+    try {
+      const res = await fetch('/api/orders?scope=history&limit=30', { cache: 'no-store' });
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.orders)) {
+        setHistoryOrders(data.orders);
+      } else {
+        setHistoryError(data?.error || 'No se pudo cargar el historial');
+      }
+    } catch (err) {
+      console.error('Error fetching order history:', err);
+      setHistoryError('Error de conexión al cargar el historial');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, []);
+
+  const showUndoToast = useCallback((toast: UndoToastState) => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoToast(toast);
+    undoTimerRef.current = setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, UNDO_TOAST_DURATION_MS);
+  }, []);
+
+  const dismissUndoToast = useCallback(() => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoToast(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimerRef.current) {
+        clearTimeout(undoTimerRef.current);
+      }
+    };
   }, []);
 
   const handleActivateMedia = useCallback(async (playConfirmation = false) => {
@@ -143,10 +217,7 @@ export default function KitchenPage() {
             const payload = JSON.parse(e.data);
             const newOrder: OrderSummary = payload.order;
             if (newOrder) {
-              setOrders((prev) => {
-                if (prev.some((o) => o.id === newOrder.id)) return prev;
-                return [...prev, newOrder];
-              });
+              setOrders((prev) => applyOrderCreatedEvent(prev, newOrder));
               if (soundEnabledRef.current) {
                 playOrderChime();
                 setAudioUnlocked(isAudioUnlocked());
@@ -159,13 +230,23 @@ export default function KitchenPage() {
         ORDER_STATUS_CHANGED: (e: MessageEvent) => {
           try {
             const payload = JSON.parse(e.data);
-            const { order_id, new_status } = payload;
+            let shouldRefetch = false;
             setOrders((prev) => {
-              if (new_status === 'SERVED' || new_status === 'CANCELLED') {
-                return prev.filter((o) => o.id !== order_id);
-              }
-              return prev.map((o) => (o.id === order_id ? { ...o, status: new_status } : o));
+              const result = applyOrderStatusChangedEvent(prev, {
+                order_id: payload.order_id,
+                new_status: payload.new_status,
+                updated_at: payload.updated_at,
+                order: payload.order,
+              });
+              shouldRefetch = result.needsRefetch;
+              return result.orders;
             });
+            if (shouldRefetch) {
+              fetchOrders();
+            }
+            if (historyOpenRef.current) {
+              fetchHistory();
+            }
           } catch (err) {
             console.error('Error parsing ORDER_STATUS_CHANGED:', err);
           }
@@ -176,7 +257,7 @@ export default function KitchenPage() {
     return () => {
       subscription.close();
     };
-  }, [fetchOrders]);
+  }, [fetchOrders, fetchHistory]);
 
   const handleInspectRecipe = useCallback((order: OrderSummary, item: OrderItemDetail) => {
     setRecipeDrawerTarget(createRecipeDrawerTarget(order, item));
@@ -186,27 +267,98 @@ export default function KitchenPage() {
     setRecipeDrawerTarget(null);
   }, []);
 
+  const handleOpenHistory = useCallback(() => {
+    setHistoryOpen(true);
+    fetchHistory();
+  }, [fetchHistory]);
+
+  const handleCloseHistory = useCallback(() => {
+    setHistoryOpen(false);
+  }, []);
+
   // Status transitions
-  const advanceStatus = async (orderId: string, nextStatus: OrderStatus) => {
-    try {
-      const res = await fetch(`/api/orders/${orderId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatus }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setOrders((prev) => {
-          if (nextStatus === 'SERVED' || nextStatus === 'CANCELLED') {
-            return prev.filter((o) => o.id !== orderId);
-          }
-          return prev.map((o) => (o.id === orderId ? { ...o, status: nextStatus } : o));
+  const transitionOrderStatus = useCallback(
+    async (
+      order: Pick<OrderSummary, 'id' | 'order_number' | 'status'>,
+      nextStatus: OrderStatus,
+      options: { offerUndo?: boolean } = {}
+    ) => {
+      const { offerUndo = true } = options;
+      const oldStatus = order.status;
+      try {
+        const res = await fetch(`/api/orders/${order.id}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: nextStatus }),
         });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          const updatedOrder: OrderSummary | undefined = data.order;
+          let shouldRefetch = false;
+          setOrders((prev) => {
+            const result = applyOrderStatusChangedEvent(prev, {
+              order_id: order.id,
+              new_status: nextStatus,
+              updated_at: updatedOrder?.updated_at,
+              order: updatedOrder,
+            });
+            shouldRefetch = result.needsRefetch;
+            return result.orders;
+          });
+          if (shouldRefetch) {
+            fetchOrders();
+          }
+          if (offerUndo && canUndoTransition(oldStatus, nextStatus)) {
+            showUndoToast({
+              orderId: order.id,
+              orderNumber: order.order_number,
+              oldStatus,
+              newStatus: nextStatus,
+            });
+          }
+          if (historyOpenRef.current) {
+            fetchHistory();
+          }
+          return true;
+        }
+      } catch (err) {
+        console.error('Error updating status:', err);
       }
-    } catch (err) {
-      console.error('Error updating status:', err);
+      return false;
+    },
+    [fetchOrders, fetchHistory, showUndoToast]
+  );
+
+  const handleUndoLastTransition = useCallback(async () => {
+    if (!undoToast || undoBusy) return;
+    setUndoBusy(true);
+    try {
+      await transitionOrderStatus(
+        {
+          id: undoToast.orderId,
+          order_number: undoToast.orderNumber,
+          status: undoToast.newStatus,
+        },
+        undoToast.oldStatus,
+        { offerUndo: false }
+      );
+      dismissUndoToast();
+    } finally {
+      setUndoBusy(false);
     }
-  };
+  }, [undoToast, undoBusy, transitionOrderStatus, dismissUndoToast]);
+
+  const handleReopenFromHistory = useCallback(
+    async (order: OrderSummary) => {
+      setReopeningOrderId(order.id);
+      try {
+        await transitionOrderStatus(order, 'READY', { offerUndo: true });
+      } finally {
+        setReopeningOrderId(null);
+      }
+    },
+    [transitionOrderStatus]
+  );
 
   const pendingOrders = orders.filter((o) => o.status === 'PENDING');
   const inPrepOrders = orders.filter((o) => o.status === 'IN_PREP');
@@ -297,6 +449,15 @@ export default function KitchenPage() {
             <span>{connected ? 'SSE En Vivo' : 'Reconectando...'}</span>
           </div>
 
+          <button
+            type="button"
+            onClick={handleOpenHistory}
+            className="text-xs font-mono text-neutral-300 hover:text-amber-300 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] transition-all flex items-center gap-1.5"
+          >
+            <span>📜</span>
+            <span>Historial</span>
+          </button>
+
           <Link
             href="/kiosk"
             className="text-xs font-mono text-neutral-400 hover:text-white px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] transition-all"
@@ -334,7 +495,8 @@ export default function KitchenPage() {
                   order={order}
                   actionLabel="Comenzar Preparación"
                   actionColor="bg-amber-500 hover:bg-amber-400 text-black"
-                  onAction={() => advanceStatus(order.id, 'IN_PREP')}
+                  onAction={() => transitionOrderStatus(order, 'IN_PREP')}
+                  onCancel={() => transitionOrderStatus(order, 'CANCELLED', { offerUndo: false })}
                   onInspectRecipe={handleInspectRecipe}
                 />
               ))
@@ -368,7 +530,8 @@ export default function KitchenPage() {
                   order={order}
                   actionLabel="Marcar Listo"
                   actionColor="bg-blue-500 hover:bg-blue-400 text-white"
-                  onAction={() => advanceStatus(order.id, 'READY')}
+                  onAction={() => transitionOrderStatus(order, 'READY')}
+                  onCancel={() => transitionOrderStatus(order, 'CANCELLED', { offerUndo: false })}
                   onInspectRecipe={handleInspectRecipe}
                 />
               ))
@@ -402,7 +565,8 @@ export default function KitchenPage() {
                   order={order}
                   actionLabel="Entregar al Cliente"
                   actionColor="bg-emerald-500 hover:bg-emerald-400 text-black"
-                  onAction={() => advanceStatus(order.id, 'SERVED')}
+                  onAction={() => transitionOrderStatus(order, 'SERVED')}
+                  onCancel={() => transitionOrderStatus(order, 'CANCELLED', { offerUndo: false })}
                   onInspectRecipe={handleInspectRecipe}
                 />
               ))
@@ -411,9 +575,51 @@ export default function KitchenPage() {
         </section>
       </main>
 
+      {/* Floating 6-second Undo Toast */}
+      {undoToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#181820] border border-amber-500/45 shadow-2xl shadow-black/80 rounded-2xl px-4 py-3 flex items-center gap-3 text-xs font-mono text-white"
+        >
+          <span>
+            Ticket <strong className="text-amber-300">#{undoToast.orderNumber}</strong> →{' '}
+            <strong className="text-emerald-300">
+              {ORDER_STATUS_LABELS[undoToast.newStatus]}
+            </strong>
+          </span>
+          <button
+            type="button"
+            disabled={undoBusy}
+            onClick={handleUndoLastTransition}
+            className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold transition-colors disabled:opacity-50"
+          >
+            {undoBusy ? 'Revirtiendo...' : 'Deshacer'}
+          </button>
+          <button
+            type="button"
+            onClick={dismissUndoToast}
+            aria-label="Cerrar aviso"
+            className="text-neutral-400 hover:text-white px-1"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <RecipeQuickDrawer
         target={recipeDrawerTarget}
         onClose={handleCloseRecipeDrawer}
+      />
+
+      <OrderHistoryDrawer
+        isOpen={historyOpen}
+        orders={historyOrders}
+        loading={historyLoading}
+        error={historyError}
+        reopeningOrderId={reopeningOrderId}
+        onClose={handleCloseHistory}
+        onRefresh={fetchHistory}
+        onReopen={handleReopenFromHistory}
       />
     </div>
   );

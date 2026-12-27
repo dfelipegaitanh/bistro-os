@@ -1,14 +1,24 @@
 import { NextResponse } from 'next/server';
-import { createOrderAtomic, getKitchenOrders } from '@/lib/db/queries';
+import { createOrderAtomic, getKitchenOrders, getOrderHistory } from '@/lib/db/queries';
 import { eventHub } from '@/lib/events/eventHub';
+import { parseHistoryLimit } from '@/lib/kitchen/orderLifecycle';
 import { CreateOrderRequest } from '@/types/domain';
 
 export const dynamic = 'force-dynamic';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
+    const { searchParams } = new URL(request.url);
+    const scope = searchParams.get('scope');
+
+    if (scope === 'history') {
+      const limit = parseHistoryLimit(searchParams.get('limit'), 30);
+      const orders = await getOrderHistory(limit);
+      return NextResponse.json({ success: true, orders });
+    }
+
     const orders = await getKitchenOrders();
     return NextResponse.json({ success: true, orders });
   } catch (err: any) {

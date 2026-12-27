@@ -18,6 +18,7 @@ import {
   COMBO_DISCOUNT_CAD,
   validateComboChildren,
 } from '@/lib/kiosk/cart';
+import { VALID_ORDER_TRANSITIONS } from '@/lib/kitchen/orderLifecycle';
 
 const EXTRAS_BY_ID = new Map(AVAILABLE_EXTRAS.map((e) => [e.id, e]));
 
@@ -501,13 +502,37 @@ export async function getKitchenOrders(): Promise<OrderSummary[]> {
   return ordersRes.rows.map((o: any) => mapOrderRow(o, itemsByOrder.get(o.id) || []));
 }
 
-const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  PENDING: ['IN_PREP', 'CANCELLED'],
-  IN_PREP: ['READY', 'CANCELLED'],
-  READY: ['SERVED', 'CANCELLED'],
-  SERVED: [],
-  CANCELLED: [],
-};
+export async function getOrderHistory(limit = 30): Promise<OrderSummary[]> {
+  const db = await getDb();
+  const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 30)));
+
+  const ordersRes = await db.query(
+    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at
+     FROM orders
+     WHERE status IN ('SERVED', 'CANCELLED')
+     ORDER BY updated_at DESC
+     LIMIT $1`,
+    [safeLimit]
+  );
+
+  if (ordersRes.rows.length === 0) return [];
+
+  const orderIds = ordersRes.rows.map((o) => o.id);
+  const itemsRes = await db.query(
+    `${ORDER_ITEMS_SELECT_SQL}
+     WHERE oi.order_id = ANY($1::text[])
+     ORDER BY oi.created_at ASC, (oi.combo_parent_id IS NOT NULL) ASC, oi.id ASC`,
+    [orderIds]
+  );
+
+  const itemsByOrder = new Map<string, OrderItemDetail[]>();
+  for (const row of itemsRes.rows) {
+    if (!itemsByOrder.has(row.order_id)) itemsByOrder.set(row.order_id, []);
+    itemsByOrder.get(row.order_id)!.push(mapOrderItemRow(row));
+  }
+
+  return ordersRes.rows.map((o: any) => mapOrderRow(o, itemsByOrder.get(o.id) || []));
+}
 
 export async function updateOrderStatus(
   orderId: string,
@@ -528,7 +553,7 @@ export async function updateOrderStatus(
     return { order: full, oldStatus };
   }
 
-  const allowed = VALID_TRANSITIONS[oldStatus] || [];
+  const allowed = VALID_ORDER_TRANSITIONS[oldStatus] || [];
   if (!allowed.includes(newStatus)) {
     throw new Error(`Invalid status transition from '${oldStatus}' to '${newStatus}'`);
   }

@@ -35,7 +35,7 @@ export async function PATCH(
 
     const { order, oldStatus } = await updateOrderStatus(id, body.status);
 
-    // Broadcast ORDER_STATUS_CHANGED event
+    // Broadcast ORDER_STATUS_CHANGED event (including full order so /kitchen and /board can reinsert reopened tickets)
     eventHub.broadcast({
       type: 'ORDER_STATUS_CHANGED',
       payload: {
@@ -44,6 +44,7 @@ export async function PATCH(
         old_status: oldStatus,
         new_status: body.status,
         updated_at: order.updated_at,
+        order,
       },
     });
 

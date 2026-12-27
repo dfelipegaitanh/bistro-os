@@ -19,6 +19,7 @@ export type RealtimeEvent =
         old_status: OrderStatus;
         new_status: OrderStatus;
         updated_at?: string;
+        order?: OrderSummary;
       };
     }
   | {
