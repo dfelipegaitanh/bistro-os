@@ -8,6 +8,10 @@ import {
   buildOrderItemsPayload,
   buildProductsById,
 } from '@/lib/kiosk/cart';
+import {
+  DEFAULT_SSE_RECONNECT_MS,
+  createRealtimeSubscription,
+} from '@/lib/utils/realtimeClient';
 import { useKioskCart } from './_hooks/useKioskCart';
 import { ProductCard } from './_components/ProductCard';
 import { FloatingOrderBar } from './_components/FloatingOrderBar';
@@ -28,6 +32,7 @@ export default function KioskPage() {
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
   const [menuLoaded, setMenuLoaded] = useState(false);
+  const [sseReconnecting, setSseReconnecting] = useState(false);
 
   const productsById = useMemo(() => buildProductsById(categories), [categories]);
   const comboOptions = useMemo(() => buildComboOptions(categories), [categories]);
@@ -90,17 +95,25 @@ export default function KioskPage() {
   useEffect(() => {
     loadMenu(true);
 
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource('/api/realtime');
-      es.addEventListener('CATALOG_UPDATED', () => {
-        loadMenu(false);
-      });
-    } catch (e) {
-      console.warn('SSE connection error in kiosk:', e);
-    }
+    const subscription = createRealtimeSubscription({
+      url: '/api/realtime',
+      reconnectDelayMs: DEFAULT_SSE_RECONNECT_MS,
+      listeners: {
+        CATALOG_UPDATED: () => {
+          loadMenu(false);
+        },
+      },
+      onOpen: ({ isReconnect }) => {
+        setSseReconnecting(false);
+        if (isReconnect) {
+          loadMenu(false);
+        }
+      },
+      onError: () => {
+        setSseReconnecting(true);
+      },
+    });
 
-    const pollInterval = setInterval(() => loadMenu(false), 3000);
     const onFocus = () => loadMenu(false);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -112,8 +125,7 @@ export default function KioskPage() {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
-      if (es) es.close();
-      clearInterval(pollInterval);
+      subscription.close();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
@@ -260,6 +272,11 @@ export default function KioskPage() {
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium">
                 Pide Aquí
               </span>
+              {sseReconnecting && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-red-500/10 text-red-300 border border-red-500/30 font-medium animate-pulse">
+                  Reconectando...
+                </span>
+              )}
             </div>
             <p className="text-xs text-neutral-400">Toca los platos para añadirlos • Precios en CAD</p>
           </div>
