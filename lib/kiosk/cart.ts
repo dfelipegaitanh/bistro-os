@@ -10,6 +10,13 @@ export interface ExtraOption {
   name: string;
   price: number;
   icon: string;
+  categories?: string[];
+}
+
+export interface ExtrasValidationResult {
+  valid: boolean;
+  error?: string;
+  resolvedExtras: ExtraOption[];
 }
 
 export interface ComboOption {
@@ -103,11 +110,68 @@ export const EXCLUSIONS_BY_CATEGORY: Record<string, string[]> = {
   default: ['Sin Salsas', 'Sin Cebolla'],
 };
 
+const CRIOLLO_EXTRA_CATEGORIES = ['burgers', 'dogs', 'salchipapas'];
+
 export const AVAILABLE_EXTRAS: ExtraOption[] = [
-  { id: 'doble-queso', name: 'Doble Queso', price: 2.0, icon: '🧀' },
-  { id: 'extra-tocineta', name: 'Extra Tocineta', price: 2.5, icon: '🥓' },
-  { id: 'huevo-criollo', name: 'Huevo Criollo', price: 1.5, icon: '🍳' },
+  { id: 'doble-queso', name: 'Doble Queso', price: 2.0, icon: '🧀', categories: CRIOLLO_EXTRA_CATEGORIES },
+  { id: 'extra-tocineta', name: 'Extra Tocineta', price: 2.5, icon: '🥓', categories: CRIOLLO_EXTRA_CATEGORIES },
+  { id: 'huevo-criollo', name: 'Huevo Criollo', price: 1.5, icon: '🍳', categories: CRIOLLO_EXTRA_CATEGORIES },
+  { id: 'borde-queso', name: 'Borde Relleno de Queso', price: 3.0, icon: '🧀', categories: ['pizzas'] },
+  { id: 'extra-pepperoni', name: 'Extra Pepperoni', price: 2.5, icon: '🍕', categories: ['pizzas'] },
+  { id: 'salsa-rosada-extra', name: 'Salsa Rosada Extra', price: 1.0, icon: '🥣', categories: ['pizzas'] },
+  { id: 'mantequilla-ajo-borde', name: 'Mantequilla de Ajo en Borde', price: 1.0, icon: '🧄', categories: ['pizzas'] },
 ];
+
+const EXTRAS_BY_ID_MAP = new Map<string, ExtraOption>(
+  AVAILABLE_EXTRAS.map((extra) => [extra.id, extra])
+);
+
+export function isExtraAllowedForCategory(extra: ExtraOption, categoryId: string): boolean {
+  if (!extra.categories) {
+    return isMainDish(categoryId);
+  }
+  return extra.categories.includes(categoryId);
+}
+
+/** Returns only the paid extras eligible for a given product category. */
+export function getExtrasForCategory(categoryId: string): ExtraOption[] {
+  return AVAILABLE_EXTRAS.filter((extra) => isExtraAllowedForCategory(extra, categoryId));
+}
+
+/**
+ * Validates that every requested extra ID exists and is permitted for the product's category.
+ * Used authoritatively on the server inside createOrderAtomic and testable directly in unit tests.
+ */
+export function validateExtrasForCategory(
+  extraIds: readonly string[],
+  categoryId: string
+): ExtrasValidationResult {
+  const seen = new Set<string>();
+  const resolvedExtras: ExtraOption[] = [];
+
+  for (const extraId of extraIds) {
+    if (typeof extraId !== 'string' || seen.has(extraId)) continue;
+    const catalogExtra = EXTRAS_BY_ID_MAP.get(extraId);
+    if (!catalogExtra) {
+      return {
+        valid: false,
+        error: `Invalid extra modifier ID: ${extraId}`,
+        resolvedExtras: [],
+      };
+    }
+    if (!isExtraAllowedForCategory(catalogExtra, categoryId)) {
+      return {
+        valid: false,
+        error: `Extra modifier '${extraId}' is not allowed for category '${categoryId}'`,
+        resolvedExtras: [],
+      };
+    }
+    seen.add(extraId);
+    resolvedExtras.push(catalogExtra);
+  }
+
+  return { valid: true, resolvedExtras };
+}
 
 const SIDE_METADATA: Record<string, { icon: string; order: number }> = {
   'papas-rusticas': { icon: '🍟', order: 1 },
@@ -299,8 +363,9 @@ export function computeCartTotals(
 
     const mods = itemModifiers.get(prodId);
     const extrasCost = (mods?.extras || []).reduce((sum, extraId) => {
-      const extra = AVAILABLE_EXTRAS.find((e) => e.id === extraId);
-      return roundCad(sum + (extra?.price || 0));
+      const extra = EXTRAS_BY_ID_MAP.get(extraId);
+      if (!extra || !isExtraAllowedForCategory(extra, categoryId)) return sum;
+      return roundCad(sum + extra.price);
     }, 0);
 
     const unitPrice = roundCad(Number(liveProduct.base_price) + extrasCost);

@@ -14,13 +14,11 @@ import {
   OrderItemModifiersInput,
 } from '@/types/domain';
 import {
-  AVAILABLE_EXTRAS,
   COMBO_DISCOUNT_CAD,
   validateComboChildren,
+  validateExtrasForCategory,
 } from '@/lib/kiosk/cart';
 import { VALID_ORDER_TRANSITIONS } from '@/lib/kitchen/orderLifecycle';
-
-const EXTRAS_BY_ID = new Map(AVAILABLE_EXTRAS.map((e) => [e.id, e]));
 
 const ORDER_ITEMS_SELECT_SQL = `
   SELECT oi.id, oi.order_id, oi.product_id, p.name as product_name,
@@ -92,7 +90,10 @@ function normalizeNotes(notes?: string): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function resolveModifiers(input?: OrderItemModifiersInput): {
+function resolveModifiers(
+  input: OrderItemModifiersInput | undefined,
+  categoryId: string
+): {
   modifiers: OrderItemModifiers;
   extrasUnitCost: number;
 } {
@@ -107,17 +108,14 @@ function resolveModifiers(input?: OrderItemModifiersInput): {
   }
 
   const extrasSnapshots: OrderItemModifiers['extras'] = [];
-  const seenExtras = new Set<string>();
   let extrasUnitCost = 0;
 
-  if (Array.isArray(input?.extras)) {
-    for (const extraId of input.extras) {
-      if (typeof extraId !== 'string' || seenExtras.has(extraId)) continue;
-      const catalogExtra = EXTRAS_BY_ID.get(extraId);
-      if (!catalogExtra) {
-        throw new Error(`Invalid extra modifier ID: ${extraId}`);
-      }
-      seenExtras.add(extraId);
+  if (Array.isArray(input?.extras) && input.extras.length > 0) {
+    const validation = validateExtrasForCategory(input.extras, categoryId);
+    if (!validation.valid) {
+      throw new Error(validation.error || 'Invalid extra modifier');
+    }
+    for (const catalogExtra of validation.resolvedExtras) {
       extrasSnapshots.push({
         id: catalogExtra.id,
         name: catalogExtra.name,
@@ -316,7 +314,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
       throw new Error(`Invalid or unavailable product_id: ${item.product_id}`);
     }
 
-    const { modifiers, extrasUnitCost } = resolveModifiers(item.modifiers);
+    const { modifiers, extrasUnitCost } = resolveModifiers(item.modifiers, String(prod.category_id));
     const notes = normalizeNotes(item.notes);
     const unitPrice = Number((Number(prod.base_price) + extrasUnitCost).toFixed(2));
     const subtotal = Number((unitPrice * item.quantity).toFixed(2));
@@ -354,7 +352,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
 
       for (const child of comboChildren) {
         const childProd = productMap.get(child.product_id)!;
-        const childResolved = resolveModifiers(child.modifiers);
+        const childResolved = resolveModifiers(child.modifiers, String(childProd.category_id));
         const childNotes = normalizeNotes(child.notes);
         const childUnitPrice = Number((Number(childProd.base_price) + childResolved.extrasUnitCost).toFixed(2));
         grossTotal = Number((grossTotal + childUnitPrice).toFixed(2));

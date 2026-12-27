@@ -9,6 +9,7 @@ import {
   ItemModifiers,
   MAX_ITEM_NOTE_LENGTH,
   UnavailableComboRef,
+  getExtrasForCategory,
   isMainDish,
 } from '@/lib/kiosk/cart';
 import { getExclusionsForProduct } from '@/lib/kiosk/exclusions';
@@ -78,6 +79,7 @@ export function CartItemCard({
 }: CartItemCardProps) {
   const isMain = isMainDish(product.category_id);
   const availableExclusions = getExclusionsForProduct(product.id, product.category_id);
+  const availableExtras = getExtrasForCategory(product.category_id);
 
   return (
     <div
@@ -273,32 +275,34 @@ export function CartItemCard({
               </div>
             </div>
 
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 block mb-1.5">
-                ✨ Extras Opcionales:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {AVAILABLE_EXTRAS.map((extra) => {
-                  const isAdded = modifiers.extras.includes(extra.id);
-                  return (
-                    <button
-                      key={extra.id}
-                      type="button"
-                      onClick={() => onToggleExtra(product.id, extra.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border flex items-center gap-1 ${
-                        isAdded
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 font-bold'
-                          : 'bg-[#181820] text-neutral-300 border-white/[0.08] hover:border-white/[0.2]'
-                      }`}
-                    >
-                      <span>{extra.icon}</span>
-                      <span>{extra.name}</span>
-                      <span className="text-[10px] opacity-80">(+${extra.price.toFixed(2)})</span>
-                    </button>
-                  );
-                })}
+            {availableExtras.length > 0 && (
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 block mb-1.5">
+                  ✨ Extras Opcionales:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableExtras.map((extra) => {
+                    const isAdded = modifiers.extras.includes(extra.id);
+                    return (
+                      <button
+                        key={extra.id}
+                        type="button"
+                        onClick={() => onToggleExtra(product.id, extra.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border flex items-center gap-1 ${
+                          isAdded
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 font-bold'
+                            : 'bg-[#181820] text-neutral-300 border-white/[0.08] hover:border-white/[0.2]'
+                        }`}
+                      >
+                        <span>{extra.icon}</span>
+                        <span>{extra.name}</span>
+                        <span className="text-[10px] opacity-80">(+${extra.price.toFixed(2)})</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {onSetNote && (
               <div>

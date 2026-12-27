@@ -13,6 +13,7 @@ import {
   computeCartTotals,
   computeMainComboStats,
   ensureIdempotencyKey,
+  getExtrasForCategory,
   isMainDish,
   normalizeItemNote,
   onCartMutated,
@@ -20,6 +21,7 @@ import {
   reconcileCartWithCatalog,
   resetIdempotencySession,
   validateComboChildren,
+  validateExtrasForCategory,
 } from '../lib/kiosk/cart.ts';
 import type { CartEntry, ComboItemConfig, ItemModifiers } from '../lib/kiosk/cart.ts';
 
@@ -622,4 +624,86 @@ test('normalizeItemNote and buildOrderItemsPayload handle per-item notes (combo 
     'utf8'
   );
   assert.match(modalSrc, /item\.notes/);
+});
+
+test('getExtrasForCategory separates criollo vs pizza extras and returns empty for sides, drinks, and desserts', () => {
+  const criolloIds = ['doble-queso', 'extra-tocineta', 'huevo-criollo'];
+  const pizzaIds = ['borde-queso', 'extra-pepperoni', 'salsa-rosada-extra', 'mantequilla-ajo-borde'];
+
+  for (const cat of ['burgers', 'dogs', 'salchipapas']) {
+    assert.deepEqual(
+      getExtrasForCategory(cat).map((e) => e.id),
+      criolloIds
+    );
+  }
+
+  const pizzaExtras = getExtrasForCategory('pizzas');
+  assert.deepEqual(
+    pizzaExtras.map((e) => e.id),
+    pizzaIds
+  );
+  assert.equal(pizzaExtras.find((e) => e.id === 'borde-queso')?.price, 3.0);
+  assert.equal(pizzaExtras.find((e) => e.id === 'extra-pepperoni')?.price, 2.5);
+  assert.equal(pizzaExtras.find((e) => e.id === 'salsa-rosada-extra')?.price, 1.0);
+  assert.equal(pizzaExtras.find((e) => e.id === 'mantequilla-ajo-borde')?.price, 1.0);
+
+  for (const cat of ['sides', 'drinks', 'desserts']) {
+    assert.deepEqual(getExtrasForCategory(cat), []);
+  }
+});
+
+test('validateExtrasForCategory enforces category boundaries and computeCartTotals prices pizza extras accurately', () => {
+  // Valid criollo extras on burgers (deduplicated)
+  const validBurger = validateExtrasForCategory(['doble-queso', 'doble-queso', 'huevo-criollo'], 'burgers');
+  assert.equal(validBurger.valid, true);
+  assert.deepEqual(
+    validBurger.resolvedExtras.map((e) => e.id),
+    ['doble-queso', 'huevo-criollo']
+  );
+
+  // Valid pizza extras on pizzas
+  const validPizza = validateExtrasForCategory(['borde-queso', 'salsa-rosada-extra'], 'pizzas');
+  assert.equal(validPizza.valid, true);
+  assert.equal(validPizza.resolvedExtras.length, 2);
+
+  // Rejects cross-category extras (criollo on pizza, pizza on burger/drink/side)
+  const eggOnPizza = validateExtrasForCategory(['huevo-criollo'], 'pizzas');
+  assert.equal(eggOnPizza.valid, false);
+  assert.match(eggOnPizza.error ?? '', /not allowed for category 'pizzas'/i);
+
+  const crustOnBurger = validateExtrasForCategory(['borde-queso'], 'burgers');
+  assert.equal(crustOnBurger.valid, false);
+  assert.match(crustOnBurger.error ?? '', /not allowed for category 'burgers'/i);
+
+  const crustOnDrink = validateExtrasForCategory(['borde-queso'], 'drinks');
+  assert.equal(crustOnDrink.valid, false);
+
+  const cheeseOnSide = validateExtrasForCategory(['doble-queso'], 'sides');
+  assert.equal(cheeseOnSide.valid, false);
+
+  const unknownExtra = validateExtrasForCategory(['extra-inexistente'], 'pizzas');
+  assert.equal(unknownExtra.valid, false);
+  assert.match(unknownExtra.error ?? '', /Invalid extra modifier ID/i);
+
+  // computeCartTotals charges pizza extras accurately and ignores disallowed cross-category extras
+  const productsById = buildProductsById(parseSeedCatalog());
+  const pizza = productsById.get('pizza-pepperoni-doble')!; // $19.50
+  const totals = computeCartTotals(
+    new Map([[pizza.id, { product: pizza, quantity: 2 }]]),
+    new Map(),
+    new Map([
+      [
+        pizza.id,
+        {
+          without: ['Sin Salsa Rosada'],
+          extras: ['borde-queso', 'salsa-rosada-extra', 'huevo-criollo'],
+        },
+      ],
+    ]),
+    productsById
+  );
+  // 2 * (19.50 + 3.00 + 1.00) = 47.00 (huevo-criollo ignored on pizza)
+  assert.equal(totals.totalItems, 2);
+  assert.equal(totals.totalComboDiscount, 0);
+  assert.equal(totals.totalAmount, 47.0);
 });
