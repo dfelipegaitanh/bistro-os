@@ -41,6 +41,7 @@ export default function KioskPage() {
     cart,
     itemModifiers,
     combosByProduct,
+    hasHydratedStorage,
     getOrCreateIdempotencyKey,
     markOrderSubmitError,
     reconcileWithCatalog,
@@ -88,9 +89,9 @@ export default function KioskPage() {
   }, []);
 
   useEffect(() => {
-    if (!menuLoaded) return;
+    if (!menuLoaded || !hasHydratedStorage) return;
     reconcileWithCatalog(productsById, comboOptions);
-  }, [menuLoaded, productsById, comboOptions, reconcileWithCatalog]);
+  }, [menuLoaded, hasHydratedStorage, productsById, comboOptions, reconcileWithCatalog]);
 
   useEffect(() => {
     loadMenu(true);

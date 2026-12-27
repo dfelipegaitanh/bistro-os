@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { Product } from '@/types/domain';
 import {
   CartEntry,
@@ -18,6 +18,11 @@ import {
   reconcileCartWithCatalog,
   resetIdempotencySession,
 } from '@/lib/kiosk/cart';
+import {
+  clearPersistedCart,
+  loadPersistedCart,
+  savePersistedCart,
+} from '@/lib/kiosk/cartStorage';
 
 export interface SwapPickerTarget {
   productId: string;
@@ -55,6 +60,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
   const [openSwapPicker, setOpenSwapPicker] = useState<SwapPickerTarget | null>(null);
   const [orderIdempotencyKey, setOrderIdempotencyKey] = useState<string | null>(null);
   const [priceChangedProductIds, setPriceChangedProductIds] = useState<string[]>([]);
+  const [hasHydratedStorage, setHasHydratedStorage] = useState<boolean>(false);
 
   const cartRef = useRef(cart);
   cartRef.current = cart;
@@ -63,6 +69,35 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
   combosRef.current = combosByProduct;
 
   const idempotencyRef = useRef<IdempotencySessionState>(INITIAL_IDEMPOTENCY_STATE);
+
+  // Hydrate persisted cart session once on mount (tolerates SSR / corrupted JSON)
+  useEffect(() => {
+    const persisted = loadPersistedCart();
+    if (persisted && persisted.cart.size > 0) {
+      cartRef.current = persisted.cart;
+      combosRef.current = persisted.combosByProduct;
+      idempotencyRef.current = {
+        key: persisted.orderIdempotencyKey,
+        rotateOnNextCartEdit: false,
+      };
+      setCart(persisted.cart);
+      setItemModifiers(persisted.itemModifiers);
+      setCombosByProduct(persisted.combosByProduct);
+      setOrderIdempotencyKey(persisted.orderIdempotencyKey);
+    }
+    setHasHydratedStorage(true);
+  }, []);
+
+  // Auto-save cart session whenever state changes after hydration
+  useEffect(() => {
+    if (!hasHydratedStorage) return;
+    savePersistedCart({
+      cart,
+      itemModifiers,
+      combosByProduct,
+      orderIdempotencyKey,
+    });
+  }, [hasHydratedStorage, cart, itemModifiers, combosByProduct, orderIdempotencyKey]);
 
   const updateIdempotencyState = useCallback(
     (updater: (prev: IdempotencySessionState) => IdempotencySessionState) => {
@@ -198,6 +233,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     setOpenSwapPicker(null);
     setPriceChangedProductIds([]);
     updateIdempotencyState(() => resetIdempotencySession());
+    clearPersistedCart();
   }, [updateIdempotencyState]);
 
   const addComboToProduct = useCallback(
@@ -376,6 +412,7 @@ export function useKioskCart(options: UseKioskCartOptions = {}) {
     itemModifiers,
     combosByProduct,
     orderIdempotencyKey,
+    hasHydratedStorage,
     getOrCreateIdempotencyKey,
     markOrderSubmitError,
     reconcileWithCatalog,
