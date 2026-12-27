@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ALL_RECIPES } from '@/lib/recipes';
+import { ALL_RECIPES, RECIPE_CATEGORIES } from '@/lib/recipes';
 
 export default function HomePage() {
   const [sseConnected, setSseConnected] = useState<boolean | null>(null);
@@ -102,7 +102,7 @@ export default function HomePage() {
                   Kiosko de Autoservicio (/kiosk)
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
-                  Catálogo táctil con las 6 categorías: Hamburguesas criollas, perros calientes, salchipapas, acompañamientos y bebidas en CAD. Tap directo para añadir y generación instantánea de ticket de turno.
+                  Catálogo táctil con las {RECIPE_CATEGORIES.length} categorías: Hamburguesas criollas, perros calientes, salchipapas, pizzas carnívoras, acompañamientos, bebidas y postres en CAD. Tap directo para añadir y generación instantánea de ticket de turno.
                 </p>
               </div>
             </div>

@@ -282,7 +282,13 @@ export default function KioskPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/recipes"
+            className="text-xs font-mono text-neutral-400 hover:text-emerald-300 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] transition-all"
+          >
+            📖 Recetas
+          </Link>
           <Link
             href="/kitchen"
             className="text-xs font-mono text-neutral-400 hover:text-amber-300 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] transition-all"
