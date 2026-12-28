@@ -21,6 +21,8 @@ export interface Product {
   base_price: number;
   image_url?: string;
   is_available: boolean;
+  avg_rating?: number | null;
+  rating_count?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -64,6 +66,8 @@ export interface OrderSummary {
   total_amount: number;
   items: OrderItemDetail[];
   served_at?: string | null;
+  rating_token?: string;
+  is_rated?: boolean;
   created_at: string;
   updated_at: string;
 }

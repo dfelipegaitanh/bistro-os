@@ -28,4 +28,13 @@ export type RealtimeEvent =
         timestamp: number;
         reason?: string;
       };
+    }
+  | {
+      type: 'RATING_SUBMITTED';
+      payload: {
+        order_id: string;
+        order_number?: number;
+        stars: number;
+        submitted_at: string;
+      };
     };

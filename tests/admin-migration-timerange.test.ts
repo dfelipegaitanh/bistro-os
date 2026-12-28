@@ -141,8 +141,9 @@ test('v6 migration contracts exist in schema.sql, lib/db/index.ts, lib/db/querie
   assert.match(schemaSql, /CREATE TABLE IF NOT EXISTS _schema_meta/i);
   assert.match(schemaSql, /\bserved_at\s+TIMESTAMPTZ\b/i);
 
-  // lib/db/index.ts bumps to v6, creates _schema_meta + served_at, and uses shouldRunCatalogSeed + UPSERT
-  assert.match(dbIndexSrc, /CURRENT_SCHEMA_VERSION\s*=\s*6/);
+  // lib/db/index.ts is at least v6, creates _schema_meta + served_at, and uses shouldRunCatalogSeed + UPSERT
+  const versionMatch = dbIndexSrc.match(/CURRENT_SCHEMA_VERSION\s*=\s*(\d+)/);
+  assert.ok(versionMatch && Number(versionMatch[1]) >= 6, 'CURRENT_SCHEMA_VERSION must be >= 6');
   assert.match(dbIndexSrc, /CREATE TABLE IF NOT EXISTS _schema_meta/i);
   assert.match(dbIndexSrc, /ALTER TABLE orders ADD COLUMN IF NOT EXISTS served_at TIMESTAMPTZ/i);
   assert.match(dbIndexSrc, /shouldRunCatalogSeed\(/);

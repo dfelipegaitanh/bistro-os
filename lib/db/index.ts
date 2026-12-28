@@ -26,7 +26,7 @@ declare global {
   var __dbSchemaVersion: number | undefined;
 }
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 let cachedClient: DbClient | undefined = globalThis.__dbClientInstance;
 
@@ -170,23 +170,53 @@ async function ensureInitialized(client: DbClient): Promise<void> {
         );
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS combo_discount DECIMAL(10, 2) NOT NULL DEFAULT 0.00;
         ALTER TABLE orders ADD COLUMN IF NOT EXISTS served_at TIMESTAMPTZ;
+        ALTER TABLE orders ADD COLUMN IF NOT EXISTS rating_token UUID DEFAULT gen_random_uuid();
+        UPDATE orders SET rating_token = gen_random_uuid() WHERE rating_token IS NULL;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_rating_token ON orders(rating_token);
         ALTER TABLE order_items ADD COLUMN IF NOT EXISTS modifiers JSONB NOT NULL DEFAULT '{"without":[],"extras":[]}'::jsonb;
         ALTER TABLE order_items ADD COLUMN IF NOT EXISTS notes TEXT;
         ALTER TABLE order_items ADD COLUMN IF NOT EXISTS combo_parent_id VARCHAR(100) REFERENCES order_items(id) ON DELETE CASCADE;
         CREATE INDEX IF NOT EXISTS idx_order_items_combo_parent ON order_items(combo_parent_id);
+        CREATE TABLE IF NOT EXISTS order_ratings (
+          order_id VARCHAR(100) PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+          stars INT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+          comment TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS item_ratings (
+          id VARCHAR(100) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+          order_id VARCHAR(100) NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+          order_item_id VARCHAR(100) NOT NULL UNIQUE REFERENCES order_items(id) ON DELETE CASCADE,
+          product_id VARCHAR(100) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+          stars INT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+          tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+          comment TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_item_ratings_product ON item_ratings(product_id);
       `);
 
-      // Persistent schema version guard: only run catalog seed on first boot or version bump
-      // so restarting Node never overwrites prices or 86/agotado state edited in /admin.
+      // Persistent schema version guard:
+      // - On fresh empty DB (`products` count === 0), run seed.sql.
+      // - On schema version upgrades (e.g. v6 -> v7) where `products` already has rows,
+      //   apply DDL migrations ONLY and NEVER re-run seed.sql so /admin edits survive.
       const metaRes = await client.query<{ value: string }>(
         `SELECT value FROM _schema_meta WHERE key = 'schema_version'`
       );
       const storedVersion = metaRes.rows[0]?.value ?? null;
+      const versionNeedsUpdate = shouldRunCatalogSeed(storedVersion, CURRENT_SCHEMA_VERSION);
 
-      if (shouldRunCatalogSeed(storedVersion, CURRENT_SCHEMA_VERSION)) {
-        const seedPath = path.join(process.cwd(), 'lib', 'db', 'seed.sql');
-        const seedSql = await fs.readFile(seedPath, 'utf-8');
-        await client.exec(seedSql);
+      if (versionNeedsUpdate) {
+        const prodCountRes = await client.query<{ count: string | number }>(
+          `SELECT COUNT(*)::int AS count FROM products`
+        );
+        const existingProductCount = Number(prodCountRes.rows[0]?.count ?? 0);
+
+        if (existingProductCount === 0) {
+          const seedPath = path.join(process.cwd(), 'lib', 'db', 'seed.sql');
+          const seedSql = await fs.readFile(seedPath, 'utf-8');
+          await client.exec(seedSql);
+        }
 
         await client.query(
           `INSERT INTO _schema_meta (key, value, updated_at)

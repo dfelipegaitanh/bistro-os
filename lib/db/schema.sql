@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS orders (
     combo_discount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (combo_discount >= 0),
     total_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 CHECK (total_amount >= 0),
     served_at TIMESTAMPTZ,
+    rating_token UUID DEFAULT gen_random_uuid(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -63,9 +64,31 @@ CREATE TABLE IF NOT EXISTS order_items (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 5. ORDER RATINGS (Calificación general post-entrega 1-5★)
+CREATE TABLE IF NOT EXISTS order_ratings (
+    order_id VARCHAR(100) PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+    stars INT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    comment TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 6. ITEM RATINGS (Calificación por plato real de la comanda 1-5★)
+CREATE TABLE IF NOT EXISTS item_ratings (
+    id VARCHAR(100) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    order_id VARCHAR(100) NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    order_item_id VARCHAR(100) NOT NULL UNIQUE REFERENCES order_items(id) ON DELETE CASCADE,
+    product_id VARCHAR(100) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    stars INT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+    tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+    comment TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Índices de Rendimiento
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_rating_token ON orders(rating_token);
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_order_items_combo_parent ON order_items(combo_parent_id);
+CREATE INDEX IF NOT EXISTS idx_item_ratings_product ON item_ratings(product_id);

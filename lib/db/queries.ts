@@ -76,8 +76,12 @@ function mapOrderItemRow(row: any): OrderItemDetail {
   };
 }
 
-function mapOrderRow(o: any, items: OrderItemDetail[]): OrderSummary {
-  return {
+function mapOrderRow(
+  o: any,
+  items: OrderItemDetail[],
+  options: { includePrivateRatingToken?: boolean } = {}
+): OrderSummary {
+  const mapped: OrderSummary = {
     id: o.id,
     order_number: Number(o.order_number),
     idempotency_key: o.idempotency_key,
@@ -90,6 +94,15 @@ function mapOrderRow(o: any, items: OrderItemDetail[]): OrderSummary {
     updated_at: new Date(o.updated_at).toISOString(),
     items,
   };
+
+  if (options.includePrivateRatingToken && o.rating_token) {
+    mapped.rating_token = String(o.rating_token);
+  }
+  if (o.is_rated !== undefined && o.is_rated !== null) {
+    mapped.is_rated = Boolean(o.is_rated);
+  }
+
+  return mapped;
 }
 
 function normalizeNotes(notes?: string): string | null {
@@ -171,7 +184,7 @@ export async function getMenu(): Promise<{
     ORDER BY display_order ASC;
   `);
 
-  // 2. Fetch available products
+  // 2. Fetch available products with aggregated item ratings (single LEFT JOIN, zero N+1)
   const prodRes = await db.query(`
     SELECT 
       p.id,
@@ -183,9 +196,19 @@ export async function getMenu(): Promise<{
       p.image_url,
       p.is_available,
       p.created_at,
-      p.updated_at
+      p.updated_at,
+      ROUND(r.avg_rating::numeric, 2) AS avg_rating,
+      COALESCE(r.rating_count, 0)::int AS rating_count
     FROM products p
     JOIN categories c ON c.id = p.category_id
+    LEFT JOIN (
+      SELECT
+        product_id,
+        AVG(stars) AS avg_rating,
+        COUNT(*)::int AS rating_count
+      FROM item_ratings
+      GROUP BY product_id
+    ) r ON r.product_id = p.id
     WHERE p.is_available = TRUE
     ORDER BY p.name ASC;
   `);
@@ -199,6 +222,11 @@ export async function getMenu(): Promise<{
     base_price: Number(r.base_price),
     image_url: r.image_url || '🍽️',
     is_available: r.is_available,
+    avg_rating:
+      r.avg_rating !== null && r.avg_rating !== undefined && Number(r.rating_count) > 0
+        ? Number(r.avg_rating)
+        : null,
+    rating_count: Number(r.rating_count ?? 0),
     created_at: new Date(r.created_at).toISOString(),
     updated_at: new Date(r.updated_at).toISOString(),
   }));
@@ -237,9 +265,12 @@ export async function fetchFullOrderByIdempotencyKey(
   idempotencyKey: string
 ): Promise<OrderSummary | null> {
   const orderRes = await client.query(
-    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at
-     FROM orders
-     WHERE idempotency_key = $1`,
+    `SELECT o.id, o.order_number, o.idempotency_key, o.customer_name, o.status,
+            o.combo_discount, o.total_amount, o.served_at, o.rating_token,
+            EXISTS (SELECT 1 FROM order_ratings r WHERE r.order_id = o.id) AS is_rated,
+            o.created_at, o.updated_at
+     FROM orders o
+     WHERE o.idempotency_key = $1`,
     [idempotencyKey]
   );
 
@@ -253,7 +284,9 @@ export async function fetchFullOrderByIdempotencyKey(
     [o.id]
   );
 
-  return mapOrderRow(o, itemsRes.rows.map(mapOrderItemRow));
+  return mapOrderRow(o, itemsRes.rows.map(mapOrderItemRow), {
+    includePrivateRatingToken: true,
+  });
 }
 
 interface ProcessedLineItem {
@@ -401,7 +434,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
       `INSERT INTO orders (idempotency_key, customer_name, status, combo_discount, total_amount, created_at, updated_at)
        VALUES ($1, $2, 'PENDING', $3, $4, NOW(), NOW())
        ON CONFLICT (idempotency_key) DO NOTHING
-       RETURNING id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at`,
+       RETURNING id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, rating_token, created_at, updated_at`,
       [params.idempotency_key, params.customer_name || null, comboDiscount, orderTotal]
     );
 
@@ -479,7 +512,14 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
       }
     }
 
-    return { order: mapOrderRow(orderRow, insertedItems), replayed: false };
+    return {
+      order: mapOrderRow(
+        { ...orderRow, is_rated: false },
+        insertedItems,
+        { includePrivateRatingToken: true }
+      ),
+      replayed: false,
+    };
   });
 }
 
@@ -521,10 +561,13 @@ export async function getOrderHistory(limit = 30): Promise<OrderSummary[]> {
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(Number(limit) || 30)));
 
   const ordersRes = await db.query(
-    `SELECT id, order_number, idempotency_key, customer_name, status, combo_discount, total_amount, served_at, created_at, updated_at
-     FROM orders
-     WHERE status IN ('SERVED', 'CANCELLED')
-     ORDER BY updated_at DESC
+    `SELECT o.id, o.order_number, o.idempotency_key, o.customer_name, o.status,
+            o.combo_discount, o.total_amount, o.served_at, o.rating_token,
+            EXISTS (SELECT 1 FROM order_ratings r WHERE r.order_id = o.id) AS is_rated,
+            o.created_at, o.updated_at
+     FROM orders o
+     WHERE o.status IN ('SERVED', 'CANCELLED')
+     ORDER BY o.updated_at DESC
      LIMIT $1`,
     [safeLimit]
   );
@@ -545,7 +588,9 @@ export async function getOrderHistory(limit = 30): Promise<OrderSummary[]> {
     itemsByOrder.get(row.order_id)!.push(mapOrderItemRow(row));
   }
 
-  return ordersRes.rows.map((o: any) => mapOrderRow(o, itemsByOrder.get(o.id) || []));
+  return ordersRes.rows.map((o: any) =>
+    mapOrderRow(o, itemsByOrder.get(o.id) || [], { includePrivateRatingToken: true })
+  );
 }
 
 export async function updateOrderStatus(
