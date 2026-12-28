@@ -7,6 +7,7 @@ import type { AdminDailyMetrics } from '@/lib/admin/metrics';
 import { DEFAULT_TIMEZONE, getTodayDateString } from '@/lib/utils/timeRange';
 import { createRealtimeSubscription } from '@/lib/utils/realtimeClient';
 import { AdminMetricsGrid } from './_components/AdminMetricsGrid';
+import { AdminRatingsPanel } from './_components/AdminRatingsPanel';
 import { AdminCatalogPanel } from './_components/AdminCatalogPanel';
 
 export default function AdminPage() {
@@ -93,6 +94,9 @@ export default function AdminPage() {
           fetchMetrics(selectedDate);
         },
         ORDER_STATUS_CHANGED: () => {
+          fetchMetrics(selectedDate);
+        },
+        RATING_SUBMITTED: () => {
           fetchMetrics(selectedDate);
         },
         CATALOG_UPDATED: () => {
@@ -240,6 +244,11 @@ export default function AdminPage() {
           loading={metricsLoading}
           dateLabel={selectedDate}
           tz={DEFAULT_TIMEZONE}
+        />
+
+        <AdminRatingsPanel
+          ratings={metrics?.ratings ?? null}
+          loading={metricsLoading}
         />
 
         <AdminCatalogPanel

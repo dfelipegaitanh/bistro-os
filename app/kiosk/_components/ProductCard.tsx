@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Product } from '@/types/domain';
+import { shouldShowRatingBadge } from '@/lib/ratings/ratings';
 
 interface ProductCardProps {
   product: Product;
@@ -58,6 +59,19 @@ export function ProductCard({
             </span>
             <span className="text-[9px] text-neutral-400 font-mono ml-1">CAD</span>
           </div>
+
+          {/* Floating Verified Rating Badge (>= MIN_RATING_VOTES) */}
+          {shouldShowRatingBadge(product.avg_rating, product.rating_count) && (
+            <div className="absolute top-3 left-3 bg-black/85 backdrop-blur-md px-2 py-1 rounded-lg border border-amber-500/35 shadow-lg flex items-center gap-1">
+              <span className="text-amber-400 text-xs">★</span>
+              <span className="text-[11px] font-bold font-mono text-white">
+                {Number(product.avg_rating).toFixed(1)}
+              </span>
+              <span className="text-[10px] font-mono text-neutral-400">
+                ({product.rating_count})
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="space-y-1.5">

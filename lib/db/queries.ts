@@ -30,6 +30,7 @@ import {
   RatingOrderDetailsDTO,
   RatingServiceError,
   ValidatedRatingPayload,
+  buildRatingsSummary,
   checkRatingSubmissionEligibility,
   isValidRatingToken,
 } from '@/lib/ratings/ratings';
@@ -858,7 +859,85 @@ export async function getAdminDailyMetrics(
     [startUtc, endUtc]
   );
 
-  return normalizeAdminDailyMetrics(ordersAggRes.rows[0], topProductsRes.rows);
+  // Query 3: Order ratings aggregate (no JOIN with item_ratings to avoid double counting)
+  const orderRatingsAggRes = await db.query<{
+    avg_order_stars: string | number | null;
+    response_count: string | number | null;
+  }>(
+    `SELECT
+       AVG(r.stars) AS avg_order_stars,
+       COUNT(*)::int AS response_count
+     FROM order_ratings r
+     JOIN orders o ON o.id = r.order_id
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+       AND o.status = 'SERVED'`,
+    [startUtc, endUtc]
+  );
+
+  // Query 4: Item ratings aggregated by product
+  const productRatingsRes = await db.query<{
+    product_id: string;
+    product_name: string;
+    category_id: string;
+    avg_rating: string | number;
+    rating_count: string | number;
+  }>(
+    `SELECT
+       ir.product_id,
+       p.name AS product_name,
+       p.category_id,
+       AVG(ir.stars) AS avg_rating,
+       COUNT(*)::int AS rating_count
+     FROM item_ratings ir
+     JOIN orders o ON o.id = ir.order_id
+     JOIN products p ON p.id = ir.product_id
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+     GROUP BY ir.product_id, p.name, p.category_id`,
+    [startUtc, endUtc]
+  );
+
+  // Query 5: Recent item & order feedback comments/tags
+  const recentItemFeedbackRes = await db.query(
+    `SELECT
+       ir.order_id,
+       o.order_number,
+       ir.product_id,
+       p.name AS product_name,
+       ir.stars,
+       ir.tags,
+       ir.comment,
+       ir.created_at
+     FROM item_ratings ir
+     JOIN orders o ON o.id = ir.order_id
+     JOIN products p ON p.id = ir.product_id
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+     ORDER BY ir.created_at DESC
+     LIMIT 12`,
+    [startUtc, endUtc]
+  );
+
+  const metrics = normalizeAdminDailyMetrics(ordersAggRes.rows[0], topProductsRes.rows);
+  metrics.ratings = buildRatingsSummary({
+    avgOrderStars: orderRatingsAggRes.rows[0]?.avg_order_stars,
+    responseCount: orderRatingsAggRes.rows[0]?.response_count,
+    servedOrdersCount: metrics.orders.served,
+    productRows: productRatingsRes.rows,
+    recentFeedback: recentItemFeedbackRes.rows.map((row: any) => ({
+      order_id: String(row.order_id),
+      order_number: Number(row.order_number),
+      product_id: row.product_id ? String(row.product_id) : null,
+      product_name: row.product_name ? String(row.product_name) : null,
+      stars: Number(row.stars),
+      tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
+      comment: row.comment ? String(row.comment) : null,
+      created_at: new Date(row.created_at).toISOString(),
+    })),
+  });
+
+  return metrics;
 }
 
 // ----------------------------------------------------------------------------

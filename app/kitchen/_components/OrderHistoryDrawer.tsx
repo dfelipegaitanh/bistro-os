@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { OrderSummary } from '@/types/domain';
 import { canReopenOrder } from '@/lib/kitchen/orderLifecycle';
 
@@ -40,6 +40,23 @@ export function OrderHistoryDrawer({
   onRefresh,
   onReopen,
 }: OrderHistoryDrawerProps) {
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+
+  const handleCopySurveyLink = async (order: OrderSummary) => {
+    if (!order.rating_token) return;
+    const path = `/rate/${order.rating_token}`;
+    const fullUrl = typeof window !== 'undefined' ? `${window.location.origin}${path}` : path;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedOrderId(order.id);
+      setTimeout(() => {
+        setCopiedOrderId((prev) => (prev === order.id ? null : prev));
+      }, 2000);
+    } catch {
+      setCopiedOrderId(null);
+    }
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -171,8 +188,25 @@ export function OrderHistoryDrawer({
                       ))}
                   </ul>
 
-                  {/* Reopen Action (strictly SERVED only; CANCELLED is terminal) */}
-                  <div className="pt-1 flex items-center justify-end">
+                  {/* Survey + Reopen Actions (strictly SERVED only; CANCELLED is terminal) */}
+                  <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {isServed && order.is_rated && (
+                        <span className="text-[10px] font-mono px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                          ✓ Calificado
+                        </span>
+                      )}
+                      {isServed && !order.is_rated && order.rating_token && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopySurveyLink(order)}
+                          className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 font-mono font-bold text-[10px] transition-colors cursor-pointer"
+                        >
+                          {copiedOrderId === order.id ? '✓ Link copiado' : '🔗 Link encuesta'}
+                        </button>
+                      )}
+                    </div>
+
                     {reopenable ? (
                       <button
                         type="button"

@@ -3,6 +3,7 @@
 // ============================================================================
 
 import type { OrderStatus } from '../../types/domain.ts';
+import type { RatingsSummary } from '../ratings/ratings.ts';
 
 export interface AdminProductPatch {
   is_available?: boolean;
@@ -40,6 +41,7 @@ export interface AdminDailyMetrics {
   avg_ticket_cad: number;
   avg_prep_minutes: number | null;
   top_products: AdminTopProduct[];
+  ratings?: RatingsSummary;
 }
 
 export interface RawOrdersAggregateRow {

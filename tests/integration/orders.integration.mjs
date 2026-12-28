@@ -370,3 +370,127 @@ test('7. admin 86 blocks ordering sold-out product and /api/admin/metrics matche
   assert.equal(m.top_products.find((p) => p.product_id === 'bogotana-clasica')?.units_sold, 2);
   assert.equal(m.top_products.find((p) => p.product_id === 'limonada-panela')?.units_sold, 2);
 });
+
+test('8. ratings lifecycle: token privacy on /api/orders, 409 before SERVED/duplicate, 400 foreign item, 201 submit, menu avg_rating', async () => {
+  // Create Order X (stays PENDING) & Order Y (will be SERVED)
+  const orderXRes = await apiJson('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      idempotency_key: crypto.randomUUID(),
+      customer_name: 'Rating Pending',
+      items: [{ product_id: 'bogotana-clasica', quantity: 1 }],
+    }),
+  });
+  assert.equal(orderXRes.status, 201);
+  const tokenX = orderXRes.data.order.rating_token;
+  const itemXId = orderXRes.data.order.items[0].id;
+  assert.ok(tokenX, 'POST /api/orders must return rating_token');
+
+  const orderYRes = await apiJson('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      idempotency_key: crypto.randomUUID(),
+      customer_name: 'Rating Served',
+      items: [{ product_id: 'empanaditas-criollas', quantity: 1 }],
+    }),
+  });
+  assert.equal(orderYRes.status, 201);
+  const orderYId = orderYRes.data.order.id;
+  const tokenY = orderYRes.data.order.rating_token;
+  const itemYId = orderYRes.data.order.items[0].id;
+  assert.ok(tokenY);
+
+  // Active GET /api/orders MUST NOT expose rating_token (keeps /board private)
+  const activeOrdersRes = await apiJson('/api/orders');
+  assert.equal(activeOrdersRes.status, 200);
+  for (const ord of activeOrdersRes.data.orders) {
+    assert.equal(ord.rating_token, undefined, 'Active GET /api/orders must never expose rating_token');
+  }
+
+  // Voting before SERVED -> 409 Conflict
+  const beforeServed = await apiJson(`/api/rate/${tokenX}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      orderStars: 5,
+      items: [{ orderItemId: itemXId, stars: 5, tags: ['Brutal'] }],
+    }),
+  });
+  assert.equal(beforeServed.status, 409);
+
+  // Advance Order Y properly: PENDING -> IN_PREP -> READY -> SERVED
+  for (const nextStatus of ['IN_PREP', 'READY', 'SERVED']) {
+    const step = await apiJson(`/api/orders/${orderYId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    assert.equal(step.status, 200);
+  }
+
+  // Unknown token -> 404
+  const missingToken = await apiJson(`/api/rate/${crypto.randomUUID()}`);
+  assert.equal(missingToken.status, 404);
+
+  // Foreign order_item_id -> 400 Bad Request
+  const foreignItem = await apiJson(`/api/rate/${tokenY}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      orderStars: 4,
+      items: [{ orderItemId: itemXId, stars: 4 }],
+    }),
+  });
+  assert.equal(foreignItem.status, 400);
+
+  // Valid submit after SERVED -> 201 Created
+  const submitOk = await apiJson(`/api/rate/${tokenY}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      orderStars: 5,
+      orderComment: 'Excelente empaque',
+      items: [
+        {
+          orderItemId: itemYId,
+          stars: 5,
+          tags: ['Brutal', 'Porción top'],
+          comment: 'Súper crocantes',
+        },
+      ],
+    }),
+  });
+  assert.equal(submitOk.status, 201);
+  assert.equal(submitOk.data?.alreadyRated, true);
+
+  // Duplicate submit -> 409 Conflict
+  const dupSubmit = await apiJson(`/api/rate/${tokenY}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      orderStars: 1,
+      items: [{ orderItemId: itemYId, stars: 1 }],
+    }),
+  });
+  assert.equal(dupSubmit.status, 409);
+
+  // History exposes rating_token + is_rated === true
+  const historyRes = await apiJson('/api/orders?scope=history&limit=30');
+  assert.equal(historyRes.status, 200);
+  const histY = historyRes.data.orders.find((o) => o.id === orderYId);
+  assert.ok(histY);
+  assert.equal(histY.rating_token, tokenY);
+  assert.equal(histY.is_rated, true);
+
+  // GET /api/menu returns aggregated avg_rating & rating_count = 1
+  const menuRes = await apiJson('/api/menu');
+  assert.equal(menuRes.status, 200);
+  const empanaditas = menuRes.data.products.find((p) => p.id === 'empanaditas-criollas');
+  assert.ok(empanaditas);
+  assert.equal(empanaditas.rating_count, 1);
+  assert.equal(empanaditas.avg_rating, 5);
+
+  // GET /api/admin/metrics includes ratings summary
+  const todayBogota = getTodayInBogota();
+  const metricsRes = await apiJson(`/api/admin/metrics?date=${todayBogota}&tz=America/Bogota`);
+  assert.equal(metricsRes.status, 200);
+  assert.ok(metricsRes.data.ratings);
+  assert.equal(metricsRes.data.ratings.responseCount, 1);
+  assert.equal(metricsRes.data.ratings.avgOrderStars, 5);
+  assert.equal(metricsRes.data.ratings.recentFeedback.length, 1);
+});

@@ -12,6 +12,7 @@ import {
   DEFAULT_SSE_RECONNECT_MS,
   createRealtimeSubscription,
 } from '@/lib/utils/realtimeClient';
+import { shouldShowRatingBadge } from '@/lib/ratings/ratings';
 import { useKioskCart } from './_hooks/useKioskCart';
 import { ProductCard } from './_components/ProductCard';
 import { FloatingOrderBar } from './_components/FloatingOrderBar';
@@ -79,6 +80,7 @@ export default function KioskPage() {
         setCategories(data.categories);
         setMenuLoaded(true);
         setActiveCategoryId((prev) => {
+          if (prev === '__top_rated__') return prev;
           const exists = data.categories.some((c: CategoryWithProducts) => c.id === prev);
           return exists ? prev : data.categories[0]?.id || 'burgers';
         });
@@ -103,6 +105,9 @@ export default function KioskPage() {
       reconnectDelayMs: DEFAULT_SSE_RECONNECT_MS,
       listeners: {
         CATALOG_UPDATED: () => {
+          loadMenu(false);
+        },
+        RATING_SUBMITTED: () => {
           loadMenu(false);
         },
       },
@@ -257,6 +262,19 @@ export default function KioskPage() {
   };
 
   const activeCategory = categories.find((c) => c.id === activeCategoryId);
+  const topRatedProducts = useMemo(() => {
+    return Array.from(productsById.values())
+      .filter((p) => p.is_available && shouldShowRatingBadge(p.avg_rating, p.rating_count))
+      .sort((a, b) => {
+        const diff = Number(b.avg_rating ?? 0) - Number(a.avg_rating ?? 0);
+        if (Math.abs(diff) > 0.001) return diff;
+        return Number(b.rating_count ?? 0) - Number(a.rating_count ?? 0);
+      });
+  }, [productsById]);
+  const displayedProducts =
+    activeCategoryId === '__top_rated__'
+      ? topRatedProducts
+      : activeCategory?.products || [];
 
   return (
     <div className="min-h-screen bg-[#09090b] text-neutral-100 flex flex-col font-sans select-none selection:bg-amber-500/20">
@@ -304,6 +322,28 @@ export default function KioskPage() {
       {/* Main Kiosk Layout */}
       <div className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-4 py-4 pb-36">
         <nav className="flex items-center gap-2 overflow-x-auto pb-3 border-b border-white/[0.06] no-scrollbar">
+          {topRatedProducts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveCategoryId('__top_rated__')}
+              className={`px-5 py-3 rounded-2xl text-xs md:text-sm font-semibold tracking-wide transition-all whitespace-nowrap flex items-center gap-2 ${
+                activeCategoryId === '__top_rated__'
+                  ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20 scale-[1.02]'
+                  : 'bg-[#141418] text-amber-300 hover:bg-[#1a1a20] hover:text-amber-200 border border-amber-500/30'
+              }`}
+            >
+              <span>⭐ Mejor calificados</span>
+              <span
+                className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full ${
+                  activeCategoryId === '__top_rated__'
+                    ? 'bg-black/20 text-black'
+                    : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {topRatedProducts.length}
+              </span>
+            </button>
+          )}
           {categories.map((cat) => (
             <button
               key={cat.id}
@@ -333,7 +373,7 @@ export default function KioskPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {activeCategory?.products.map((prod) => (
+              {displayedProducts.map((prod) => (
                 <ProductCard
                   key={prod.id}
                   product={prod}

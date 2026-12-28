@@ -36,6 +36,7 @@ export async function GET(request: Request) {
         endUtc: range.endUtc,
       },
       metrics,
+      ratings: metrics.ratings ?? null,
     });
   } catch (err: any) {
     console.error('Error in GET /api/admin/metrics:', err);
