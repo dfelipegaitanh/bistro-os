@@ -26,6 +26,13 @@ import {
   RawTopProductRow,
   normalizeAdminDailyMetrics,
 } from '@/lib/admin/metrics';
+import {
+  RatingOrderDetailsDTO,
+  RatingServiceError,
+  ValidatedRatingPayload,
+  checkRatingSubmissionEligibility,
+  isValidRatingToken,
+} from '@/lib/ratings/ratings';
 
 const ORDER_ITEMS_SELECT_SQL = `
   SELECT oi.id, oi.order_id, oi.product_id, p.name as product_name,
@@ -852,4 +859,160 @@ export async function getAdminDailyMetrics(
   );
 
   return normalizeAdminDailyMetrics(ordersAggRes.rows[0], topProductsRes.rows);
+}
+
+// ----------------------------------------------------------------------------
+// 5. POST-DELIVERY RATINGS (/rate/[token])
+// ----------------------------------------------------------------------------
+
+export async function getOrderForRating(token: string): Promise<RatingOrderDetailsDTO | null> {
+  if (!isValidRatingToken(token)) {
+    return null;
+  }
+  const cleanToken = token.trim();
+  const db = await getDb();
+
+  const orderRes = await db.query(
+    `SELECT o.id,
+            o.order_number,
+            o.customer_name,
+            o.status,
+            EXISTS (SELECT 1 FROM order_ratings r WHERE r.order_id = o.id) AS already_rated
+     FROM orders o
+     WHERE o.rating_token = $1::uuid`,
+    [cleanToken]
+  );
+
+  if (orderRes.rows.length === 0) {
+    return null;
+  }
+
+  const orderRow = orderRes.rows[0];
+  const itemsRes = await db.query(
+    `SELECT oi.id AS order_item_id,
+            oi.product_id,
+            p.name AS product_name,
+            oi.quantity,
+            oi.combo_parent_id
+     FROM order_items oi
+     JOIN products p ON p.id = oi.product_id
+     WHERE oi.order_id = $1
+     ORDER BY oi.created_at ASC, (oi.combo_parent_id IS NOT NULL) ASC, oi.id ASC`,
+    [orderRow.id]
+  );
+
+  return {
+    orderId: String(orderRow.id),
+    orderNumber: Number(orderRow.order_number),
+    customerName: orderRow.customer_name || null,
+    status: String(orderRow.status),
+    alreadyRated: Boolean(orderRow.already_rated),
+    items: itemsRes.rows.map((row: any) => ({
+      orderItemId: String(row.order_item_id),
+      productId: String(row.product_id),
+      productName: String(row.product_name),
+      quantity: Number(row.quantity),
+      isComboChild: Boolean(row.combo_parent_id),
+    })),
+  };
+}
+
+export async function submitOrderRating(
+  token: string,
+  payload: ValidatedRatingPayload
+): Promise<{
+  orderId: string;
+  orderNumber: number;
+  stars: number;
+  submittedAt: string;
+}> {
+  if (!isValidRatingToken(token)) {
+    throw new RatingServiceError('NOT_FOUND', 'Enlace de calificación no encontrado', 404);
+  }
+  const cleanToken = token.trim();
+  const db = await getDb();
+
+  return await db.transaction(async (tx) => {
+    const orderRes = await tx.query(
+      `SELECT o.id,
+              o.order_number,
+              o.status,
+              EXISTS (SELECT 1 FROM order_ratings r WHERE r.order_id = o.id) AS already_rated
+       FROM orders o
+       WHERE o.rating_token = $1::uuid
+       FOR UPDATE`,
+      [cleanToken]
+    );
+
+    if (orderRes.rows.length === 0) {
+      throw new RatingServiceError('NOT_FOUND', 'Enlace de calificación no encontrado', 404);
+    }
+
+    const orderRow = orderRes.rows[0];
+    const eligibilityError = checkRatingSubmissionEligibility({
+      status: String(orderRow.status),
+      alreadyRated: Boolean(orderRow.already_rated),
+    });
+    if (eligibilityError) {
+      throw eligibilityError;
+    }
+
+    const orderId = String(orderRow.id);
+    const orderNumber = Number(orderRow.order_number);
+
+    // Fetch authoritative order items for ownership validation (never trust client product_id)
+    const itemsRes = await tx.query(
+      `SELECT id, product_id FROM order_items WHERE order_id = $1`,
+      [orderId]
+    );
+    const productByOrderItemId = new Map<string, string>(
+      itemsRes.rows.map((r: any) => [String(r.id), String(r.product_id)])
+    );
+
+    for (const itemRating of payload.items) {
+      if (!productByOrderItemId.has(itemRating.orderItemId)) {
+        throw new RatingServiceError(
+          'INVALID_ITEM',
+          `El ítem ${itemRating.orderItemId} no pertenece a esta orden`,
+          400
+        );
+      }
+    }
+
+    // Insert order rating with atomic duplicate guard
+    const orderRatingInsert = await tx.query(
+      `INSERT INTO order_ratings (order_id, stars, comment, created_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (order_id) DO NOTHING
+       RETURNING created_at`,
+      [orderId, payload.orderStars, payload.orderComment]
+    );
+
+    if (orderRatingInsert.rows.length === 0) {
+      throw new RatingServiceError('ALREADY_RATED', 'Este pedido ya fue calificado', 409);
+    }
+
+    for (const itemRating of payload.items) {
+      const productId = productByOrderItemId.get(itemRating.orderItemId)!;
+      await tx.query(
+        `INSERT INTO item_ratings (order_id, order_item_id, product_id, stars, tags, comment, created_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, NOW())`,
+        [
+          orderId,
+          itemRating.orderItemId,
+          productId,
+          itemRating.stars,
+          JSON.stringify(itemRating.tags),
+          itemRating.comment,
+        ]
+      );
+    }
+
+    return {
+      orderId,
+      orderNumber,
+      stars: payload.orderStars,
+      submittedAt: new Date(orderRatingInsert.rows[0].created_at).toISOString(),
+    };
+  });
 }

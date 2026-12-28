@@ -94,6 +94,77 @@ export type RatingEligibilityStatus =
   | 'CANCELLED'
   | 'NOT_FOUND';
 
+export type RatingServiceErrorCode =
+  | 'NOT_FOUND'
+  | 'NOT_DELIVERED'
+  | 'CANCELLED'
+  | 'ALREADY_RATED'
+  | 'INVALID_ITEM';
+
+export interface RatingOrderItemDTO {
+  orderItemId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  isComboChild: boolean;
+}
+
+export interface RatingOrderDetailsDTO {
+  orderId: string;
+  orderNumber: number;
+  customerName: string | null;
+  status: string;
+  alreadyRated: boolean;
+  items: RatingOrderItemDTO[];
+}
+
+const UUID_ANY_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export class RatingServiceError extends Error {
+  public readonly code: RatingServiceErrorCode;
+  public readonly httpStatus: number;
+
+  constructor(code: RatingServiceErrorCode, message: string, httpStatus: number) {
+    super(message);
+    this.name = 'RatingServiceError';
+    this.code = code;
+    this.httpStatus = httpStatus;
+  }
+}
+
+export function isValidRatingToken(token: unknown): token is string {
+  return typeof token === 'string' && UUID_ANY_REGEX.test(token.trim());
+}
+
+/**
+ * Pure guard returning the exact RatingServiceError for an ineligible order state, or null if ready.
+ */
+export function checkRatingSubmissionEligibility(
+  order: { status: string; alreadyRated: boolean } | null | undefined
+): RatingServiceError | null {
+  const eligibility = getRatingEligibilityStatus(order);
+  switch (eligibility) {
+    case 'NOT_FOUND':
+      return new RatingServiceError('NOT_FOUND', 'Enlace de calificación no encontrado', 404);
+    case 'ALREADY_RATED':
+      return new RatingServiceError('ALREADY_RATED', 'Este pedido ya fue calificado', 409);
+    case 'CANCELLED':
+      return new RatingServiceError(
+        'CANCELLED',
+        'Este pedido fue cancelado y no admite calificación',
+        409
+      );
+    case 'NOT_DELIVERED':
+      return new RatingServiceError(
+        'NOT_DELIVERED',
+        'Todavía estamos preparando tu pedido. Vuelve cuando te lo entreguen.',
+        409
+      );
+    case 'READY_TO_RATE':
+      return null;
+  }
+}
+
 function round1(value: number): number {
   return Math.round((value + Number.EPSILON) * 10) / 10;
 }
