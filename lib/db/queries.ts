@@ -35,6 +35,15 @@ import {
   isValidRatingToken,
 } from '@/lib/ratings/ratings';
 import { computeUnitCostSnapshot, parseNullableCost } from '@/lib/finance/costSnapshot';
+import {
+  type ExpenseCategory,
+  type ExpenseInput,
+  type ExpenseRecord,
+  type MenuMatrixResult,
+  type ProductProfitItem,
+  computeMenuMatrix,
+  computePercentDelta,
+} from '@/lib/finance/analytics';
 
 const ORDER_ITEMS_SELECT_SQL = `
   SELECT oi.id, oi.order_id, oi.product_id, p.name as product_name,
@@ -212,6 +221,7 @@ export async function getMenu(): Promise<{
       p.name,
       p.description,
       p.base_price,
+      p.unit_cost,
       p.image_url,
       p.is_available,
       p.created_at,
@@ -239,6 +249,7 @@ export async function getMenu(): Promise<{
     name: r.name,
     description: r.description || '',
     base_price: Number(r.base_price),
+    unit_cost: parseNullableCost(r.unit_cost),
     image_url: r.image_url || '🍽️',
     is_available: r.is_available,
     avg_rating:
@@ -719,6 +730,7 @@ export async function getAllProductsForAdmin(): Promise<{
       p.name,
       p.description,
       p.base_price,
+      p.unit_cost,
       p.image_url,
       p.is_available,
       p.created_at,
@@ -735,6 +747,7 @@ export async function getAllProductsForAdmin(): Promise<{
     name: r.name,
     description: r.description || '',
     base_price: Number(r.base_price),
+    unit_cost: parseNullableCost(r.unit_cost),
     image_url: r.image_url || '🍽️',
     is_available: Boolean(r.is_available),
     created_at: new Date(r.created_at).toISOString(),
@@ -831,6 +844,7 @@ export async function updateProductAdmin(
     name: r.name,
     description: r.description || '',
     base_price: Number(r.base_price),
+    unit_cost: parseNullableCost(r.unit_cost),
     image_url: r.image_url || '🍽️',
     is_available: Boolean(r.is_available),
     created_at: new Date(r.created_at).toISOString(),
@@ -1121,4 +1135,616 @@ export async function submitOrderRating(
       submittedAt: new Date(orderRatingInsert.rows[0].created_at).toISOString(),
     };
   });
+}
+
+// ----------------------------------------------------------------------------
+// 6. FINANCE & PROFITABILITY (/finance)
+// ----------------------------------------------------------------------------
+
+export interface FinanceReportParams {
+  from: string;
+  to: string;
+  tz: string;
+  startUtc: string;
+  endUtc: string;
+  prevFrom: string;
+  prevTo: string;
+  prevStartUtc: string;
+  prevEndUtc: string;
+  includeActive: boolean;
+  category: string; // 'ALL' or category_id
+}
+
+export interface FinanceSummary {
+  grossSales: number;
+  comboDiscounts: number;
+  netRevenue: number;
+  revenueWithCost: number;
+  cogs: number | null;
+  grossProfit: number | null;
+  grossMarginPct: number | null;
+  costCoverage: {
+    costedProducts: number;
+    totalProducts: number;
+    percentage: number;
+  };
+  hasPendingCostLines: boolean;
+  totalExpenses: number;
+  netProfit: number | null;
+  ordersCount: number;
+  avgTicket: number;
+}
+
+export interface FinanceReportDTO {
+  range: {
+    from: string;
+    to: string;
+    tz: string;
+    startUtc: string;
+    endUtc: string;
+    prevFrom: string;
+    prevTo: string;
+  };
+  includeActive: boolean;
+  category: string;
+  comparisonPrevPeriod: {
+    grossSalesDeltaPct: number | null;
+    netRevenueDeltaPct: number | null;
+    grossProfitDeltaPct: number | null;
+    ordersCountDeltaPct: number | null;
+    avgTicketDeltaPct: number | null;
+    prevNetRevenue: number;
+    prevGrossProfit: number | null;
+    prevOrdersCount: number;
+    prevAvgTicket: number;
+  };
+  summary: FinanceSummary;
+  byProduct: MenuMatrixResult['items'];
+  matrixMeta: {
+    medianVolume: number;
+    medianUnitMarginCad: number;
+    counts: MenuMatrixResult['counts'];
+  };
+  byCategory: Array<{
+    category_id: string;
+    category_name: string;
+    units_total: number;
+    revenue_cad: number;
+    cogs_cad: number | null;
+    gross_profit_cad: number | null;
+    gross_margin_pct: number | null;
+  }>;
+  byExtra: Array<{
+    extra_id: string;
+    extra_name: string;
+    units_sold: number;
+    revenue_cad: number;
+  }>;
+  combosSummary: {
+    comboOrdersCount: number;
+    soloOrdersCount: number;
+    comboRevenueCad: number;
+    soloRevenueCad: number;
+    comboDiscountsCad: number;
+    avgTicketComboCad: number;
+    avgTicketSoloCad: number;
+  };
+  hourly: Array<{
+    hour: number;
+    ordersCount: number;
+    revenueCad: number;
+  }>;
+  ratingsJoined: {
+    productsWithRatings: number;
+  };
+}
+
+function round2Fin(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function round1Fin(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round((value + Number.EPSILON) * 10) / 10;
+}
+
+export async function getFinanceReport(params: FinanceReportParams): Promise<FinanceReportDTO> {
+  const db = await getDb();
+  const allowedStatuses = params.includeActive
+    ? ['SERVED', 'PENDING', 'IN_PREP', 'READY']
+    : ['SERVED'];
+  const filterByCategory = params.category && params.category !== 'ALL';
+
+  // Query 1: Orders aggregate for current period (never joins order_items -> zero double-counting)
+  const ordersCurrRes = await db.query(
+    `SELECT
+       COALESCE(SUM(total_amount), 0) AS net_revenue,
+       COALESCE(SUM(combo_discount), 0) AS combo_discounts,
+       COUNT(*)::int AS orders_count
+     FROM orders
+     WHERE created_at >= $1::timestamptz
+       AND created_at < $2::timestamptz
+       AND status = ANY($3::text[])`,
+    [params.startUtc, params.endUtc, allowedStatuses]
+  );
+
+  // Query 2: Orders aggregate for previous period
+  const ordersPrevRes = await db.query(
+    `SELECT
+       COALESCE(SUM(total_amount), 0) AS net_revenue,
+       COALESCE(SUM(combo_discount), 0) AS combo_discounts,
+       COUNT(*)::int AS orders_count
+     FROM orders
+     WHERE created_at >= $1::timestamptz
+       AND created_at < $2::timestamptz
+       AND status = ANY($3::text[])`,
+    [params.prevStartUtc, params.prevEndUtc, allowedStatuses]
+  );
+
+  // Query 3: Line-item profitability by product (current period, excludes CANCELLED)
+  const itemParams: any[] = [params.startUtc, params.endUtc, allowedStatuses];
+  const categoryClause = filterByCategory ? `AND p.category_id = $4` : '';
+  if (filterByCategory) itemParams.push(params.category);
+
+  const byProductRes = await db.query(
+    `WITH combo_parents AS (
+       SELECT DISTINCT combo_parent_id AS parent_id
+       FROM order_items
+       WHERE combo_parent_id IS NOT NULL
+     )
+     SELECT
+       oi.product_id,
+       p.name AS product_name,
+       p.category_id,
+       c.name AS category_name,
+       p.base_price AS current_base_price,
+       p.unit_cost AS current_unit_cost,
+       COALESCE(SUM(oi.quantity), 0)::int AS units_total,
+       COALESCE(SUM(CASE WHEN oi.combo_parent_id IS NULL AND cp.parent_id IS NULL THEN oi.quantity ELSE 0 END), 0)::int AS units_solo,
+       COALESCE(SUM(CASE WHEN oi.combo_parent_id IS NOT NULL OR cp.parent_id IS NOT NULL THEN oi.quantity ELSE 0 END), 0)::int AS units_combo,
+       COALESCE(SUM(oi.subtotal), 0) AS revenue_cad,
+       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.subtotal ELSE 0 END), 0) AS revenue_with_cost_cad,
+       SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.unit_cost_snapshot * oi.quantity ELSE NULL END) AS cogs_cad,
+       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.quantity ELSE 0 END), 0)::int AS units_with_cost,
+       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NULL THEN oi.quantity ELSE 0 END), 0)::int AS units_pending_cost
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     JOIN products p ON p.id = oi.product_id
+     JOIN categories c ON c.id = p.category_id
+     LEFT JOIN combo_parents cp ON cp.parent_id = oi.id
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+       AND o.status = ANY($3::text[])
+       ${categoryClause}
+     GROUP BY oi.product_id, p.name, p.category_id, c.name, p.base_price, p.unit_cost`,
+    itemParams
+  );
+
+  // Query 4: Previous period costed profit aggregate (for % delta)
+  const prevCogsRes = await db.query(
+    `SELECT
+       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.subtotal ELSE 0 END), 0) AS revenue_with_cost,
+       SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.unit_cost_snapshot * oi.quantity ELSE NULL END) AS cogs,
+       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.quantity ELSE 0 END), 0)::int AS units_with_cost
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+       AND o.status = ANY($3::text[])`,
+    [params.prevStartUtc, params.prevEndUtc, allowedStatuses]
+  );
+
+  // Query 5: Expenses in [from, to]
+  const expensesRes = await db.query(
+    `SELECT COALESCE(SUM(amount), 0) AS total_expenses
+     FROM expenses
+     WHERE expense_date >= $1::date
+       AND expense_date <= $2::date`,
+    [params.from, params.to]
+  );
+
+  // Query 6: Product ratings aggregate (all-time verified votes for BCG x ★)
+  const ratingsRes = await db.query(
+    `SELECT product_id, AVG(stars) AS avg_rating, COUNT(*)::int AS rating_count
+     FROM item_ratings
+     GROUP BY product_id`
+  );
+  const ratingsByProduct = new Map<string, { avg: number; count: number }>();
+  for (const r of ratingsRes.rows) {
+    ratingsByProduct.set(String(r.product_id), {
+      avg: round2Fin(Number(r.avg_rating) || 0),
+      count: Math.max(0, Math.trunc(Number(r.rating_count) || 0)),
+    });
+  }
+
+  // Query 7: Paid extras breakdown
+  const extrasRes = await db.query(
+    `SELECT
+       extra->>'id' AS extra_id,
+       extra->>'name' AS extra_name,
+       COALESCE(SUM(oi.quantity), 0)::int AS units_sold,
+       COALESCE(SUM(COALESCE((extra->>'price')::numeric, 0) * oi.quantity), 0) AS revenue_cad
+     FROM order_items oi
+     JOIN orders o ON o.id = oi.order_id
+     CROSS JOIN LATERAL jsonb_array_elements(COALESCE(oi.modifiers->'extras', '[]'::jsonb)) AS extra
+     WHERE o.created_at >= $1::timestamptz
+       AND o.created_at < $2::timestamptz
+       AND o.status = ANY($3::text[])
+     GROUP BY extra->>'id', extra->>'name'
+     ORDER BY revenue_cad DESC, units_sold DESC`,
+    [params.startUtc, params.endUtc, allowedStatuses]
+  );
+
+  // Query 8: Combo vs Solo orders summary (orders-only -> zero duplication)
+  const combosOrdersRes = await db.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE combo_discount > 0)::int AS combo_orders_count,
+       COUNT(*) FILTER (WHERE combo_discount = 0)::int AS solo_orders_count,
+       COALESCE(SUM(CASE WHEN combo_discount > 0 THEN total_amount ELSE 0 END), 0) AS combo_revenue_cad,
+       COALESCE(SUM(CASE WHEN combo_discount = 0 THEN total_amount ELSE 0 END), 0) AS solo_revenue_cad,
+       COALESCE(SUM(combo_discount), 0) AS combo_discounts_cad
+     FROM orders
+     WHERE created_at >= $1::timestamptz
+       AND created_at < $2::timestamptz
+       AND status = ANY($3::text[])`,
+    [params.startUtc, params.endUtc, allowedStatuses]
+  );
+
+  // Query 9: Hourly curve in target timezone (0..23)
+  const hourlyRes = await db.query(
+    `SELECT
+       EXTRACT(HOUR FROM (created_at AT TIME ZONE $4))::int AS hour,
+       COUNT(*)::int AS orders_count,
+       COALESCE(SUM(total_amount), 0) AS revenue_cad
+     FROM orders
+     WHERE created_at >= $1::timestamptz
+       AND created_at < $2::timestamptz
+       AND status = ANY($3::text[])
+     GROUP BY hour
+     ORDER BY hour ASC`,
+    [params.startUtc, params.endUtc, allowedStatuses, params.tz]
+  );
+
+  // Query 10: Cost coverage across full catalog
+  const coverageRes = await db.query(
+    `SELECT
+       COUNT(*)::int AS total_products,
+       COUNT(*) FILTER (WHERE unit_cost IS NOT NULL)::int AS costed_products
+     FROM products`
+  );
+
+  const currOrd = ordersCurrRes.rows[0] || {};
+  const prevOrd = ordersPrevRes.rows[0] || {};
+
+  const netRevenue = round2Fin(Number(currOrd.net_revenue ?? 0));
+  const comboDiscounts = round2Fin(Number(currOrd.combo_discounts ?? 0));
+  const grossSales = round2Fin(netRevenue + comboDiscounts);
+  const ordersCount = Math.max(0, Math.trunc(Number(currOrd.orders_count ?? 0)));
+  const avgTicket = ordersCount > 0 ? round2Fin(netRevenue / ordersCount) : 0;
+
+  const prevNetRevenue = round2Fin(Number(prevOrd.net_revenue ?? 0));
+  const prevComboDiscounts = round2Fin(Number(prevOrd.combo_discounts ?? 0));
+  const prevGrossSales = round2Fin(prevNetRevenue + prevComboDiscounts);
+  const prevOrdersCount = Math.max(0, Math.trunc(Number(prevOrd.orders_count ?? 0)));
+  const prevAvgTicket = prevOrdersCount > 0 ? round2Fin(prevNetRevenue / prevOrdersCount) : 0;
+
+  let totalRevenueWithCost = 0;
+  let totalCogsKnown = 0;
+  let hasCostedLines = false;
+  let hasPendingCostLines = false;
+
+  const categoryAgg = new Map<
+    string,
+    {
+      category_id: string;
+      category_name: string;
+      units_total: number;
+      revenue_cad: number;
+      revenue_with_cost_cad: number;
+      cogs_cad: number;
+      has_cost: boolean;
+    }
+  >();
+
+  const productItems: ProductProfitItem[] = byProductRes.rows.map((row: any) => {
+    const unitsTotal = Math.max(0, Math.trunc(Number(row.units_total ?? 0)));
+    const unitsSolo = Math.max(0, Math.trunc(Number(row.units_solo ?? 0)));
+    const unitsCombo = Math.max(0, Math.trunc(Number(row.units_combo ?? 0)));
+    const revCad = round2Fin(Number(row.revenue_cad ?? 0));
+    const revWithCost = round2Fin(Number(row.revenue_with_cost_cad ?? 0));
+    const unitsWithCost = Math.max(0, Math.trunc(Number(row.units_with_cost ?? 0)));
+    const unitsPendingCost = Math.max(0, Math.trunc(Number(row.units_pending_cost ?? 0)));
+    const cogsCad =
+      unitsWithCost > 0 && row.cogs_cad !== null && row.cogs_cad !== undefined
+        ? round2Fin(Number(row.cogs_cad))
+        : null;
+
+    if (unitsPendingCost > 0) hasPendingCostLines = true;
+    if (cogsCad !== null && unitsWithCost > 0) {
+      hasCostedLines = true;
+      totalRevenueWithCost += revWithCost;
+      totalCogsKnown += cogsCad;
+    }
+
+    const grossProfit = cogsCad !== null ? round2Fin(revWithCost - cogsCad) : null;
+    const grossMarginPct =
+      grossProfit !== null && revWithCost > 0
+        ? round1Fin((grossProfit / revWithCost) * 100)
+        : null;
+    const unitMarginCad =
+      grossProfit !== null && unitsWithCost > 0 ? round2Fin(grossProfit / unitsWithCost) : null;
+
+    const ratingInfo = ratingsByProduct.get(String(row.product_id));
+
+    const catKey = String(row.category_id);
+    const catEntry = categoryAgg.get(catKey) ?? {
+      category_id: catKey,
+      category_name: String(row.category_name),
+      units_total: 0,
+      revenue_cad: 0,
+      revenue_with_cost_cad: 0,
+      cogs_cad: 0,
+      has_cost: false,
+    };
+    catEntry.units_total += unitsTotal;
+    catEntry.revenue_cad = round2Fin(catEntry.revenue_cad + revCad);
+    if (cogsCad !== null) {
+      catEntry.has_cost = true;
+      catEntry.revenue_with_cost_cad = round2Fin(catEntry.revenue_with_cost_cad + revWithCost);
+      catEntry.cogs_cad = round2Fin(catEntry.cogs_cad + cogsCad);
+    }
+    categoryAgg.set(catKey, catEntry);
+
+    return {
+      product_id: String(row.product_id),
+      product_name: String(row.product_name),
+      category_id: catKey,
+      category_name: String(row.category_name),
+      units_total: unitsTotal,
+      units_solo: unitsSolo,
+      units_combo: unitsCombo,
+      revenue_cad: revCad,
+      revenue_with_cost_cad: revWithCost,
+      cogs_cad: cogsCad,
+      units_with_cost: unitsWithCost,
+      units_pending_cost: unitsPendingCost,
+      gross_profit_cad: grossProfit,
+      gross_margin_pct: grossMarginPct,
+      unit_margin_cad: unitMarginCad,
+      avg_unit_price_cad: unitsTotal > 0 ? round2Fin(revCad / unitsTotal) : 0,
+      avg_unit_cost_cad:
+        cogsCad !== null && unitsWithCost > 0 ? round2Fin(cogsCad / unitsWithCost) : null,
+      current_base_price: round2Fin(Number(row.current_base_price ?? 0)),
+      current_unit_cost: parseNullableCost(row.current_unit_cost),
+      avg_rating: ratingInfo ? ratingInfo.avg : null,
+      rating_count: ratingInfo ? ratingInfo.count : 0,
+    };
+  });
+
+  const matrix = computeMenuMatrix(productItems);
+
+  const revenueWithCost = round2Fin(totalRevenueWithCost);
+  const cogs = hasCostedLines ? round2Fin(totalCogsKnown) : null;
+  const grossProfit = cogs !== null ? round2Fin(revenueWithCost - cogs) : null;
+  const grossMarginPct =
+    grossProfit !== null && revenueWithCost > 0
+      ? round1Fin((grossProfit / revenueWithCost) * 100)
+      : null;
+
+  const prevCogsRow = prevCogsRes.rows[0] || {};
+  const prevUnitsWithCost = Math.max(0, Math.trunc(Number(prevCogsRow.units_with_cost ?? 0)));
+  const prevRevWithCost = round2Fin(Number(prevCogsRow.revenue_with_cost ?? 0));
+  const prevCogs =
+    prevUnitsWithCost > 0 && prevCogsRow.cogs !== null && prevCogsRow.cogs !== undefined
+      ? round2Fin(Number(prevCogsRow.cogs))
+      : null;
+  const prevGrossProfit = prevCogs !== null ? round2Fin(prevRevWithCost - prevCogs) : null;
+
+  const totalExpenses = round2Fin(Number(expensesRes.rows[0]?.total_expenses ?? 0));
+  const netProfit =
+    grossProfit !== null
+      ? round2Fin(grossProfit - totalExpenses)
+      : totalExpenses > 0
+      ? round2Fin(-totalExpenses)
+      : null;
+
+  const totalProducts = Math.max(0, Math.trunc(Number(coverageRes.rows[0]?.total_products ?? 0)));
+  const costedProducts = Math.max(0, Math.trunc(Number(coverageRes.rows[0]?.costed_products ?? 0)));
+
+  const combosRow = combosOrdersRes.rows[0] || {};
+  const comboOrdersCount = Math.max(0, Math.trunc(Number(combosRow.combo_orders_count ?? 0)));
+  const soloOrdersCount = Math.max(0, Math.trunc(Number(combosRow.solo_orders_count ?? 0)));
+  const comboRevenueCad = round2Fin(Number(combosRow.combo_revenue_cad ?? 0));
+  const soloRevenueCad = round2Fin(Number(combosRow.solo_revenue_cad ?? 0));
+  const comboDiscountsCad = round2Fin(Number(combosRow.combo_discounts_cad ?? 0));
+
+  const hourlyMap = new Map<number, { ordersCount: number; revenueCad: number }>();
+  for (const r of hourlyRes.rows) {
+    hourlyMap.set(Number(r.hour), {
+      ordersCount: Math.max(0, Math.trunc(Number(r.orders_count ?? 0))),
+      revenueCad: round2Fin(Number(r.revenue_cad ?? 0)),
+    });
+  }
+  const hourly = Array.from({ length: 24 }, (_, hour) => ({
+    hour,
+    ordersCount: hourlyMap.get(hour)?.ordersCount ?? 0,
+    revenueCad: hourlyMap.get(hour)?.revenueCad ?? 0,
+  }));
+
+  const byCategory = Array.from(categoryAgg.values())
+    .map((c) => {
+      const cProfit = c.has_cost ? round2Fin(c.revenue_with_cost_cad - c.cogs_cad) : null;
+      return {
+        category_id: c.category_id,
+        category_name: c.category_name,
+        units_total: c.units_total,
+        revenue_cad: c.revenue_cad,
+        cogs_cad: c.has_cost ? c.cogs_cad : null,
+        gross_profit_cad: cProfit,
+        gross_margin_pct:
+          cProfit !== null && c.revenue_with_cost_cad > 0
+            ? round1Fin((cProfit / c.revenue_with_cost_cad) * 100)
+            : null,
+      };
+    })
+    .sort((a, b) => b.revenue_cad - a.revenue_cad);
+
+  return {
+    range: {
+      from: params.from,
+      to: params.to,
+      tz: params.tz,
+      startUtc: params.startUtc,
+      endUtc: params.endUtc,
+      prevFrom: params.prevFrom,
+      prevTo: params.prevTo,
+    },
+    includeActive: params.includeActive,
+    category: params.category || 'ALL',
+    comparisonPrevPeriod: {
+      grossSalesDeltaPct: computePercentDelta(grossSales, prevGrossSales),
+      netRevenueDeltaPct: computePercentDelta(netRevenue, prevNetRevenue),
+      grossProfitDeltaPct:
+        grossProfit !== null && prevGrossProfit !== null
+          ? computePercentDelta(grossProfit, prevGrossProfit)
+          : null,
+      ordersCountDeltaPct: computePercentDelta(ordersCount, prevOrdersCount),
+      avgTicketDeltaPct: computePercentDelta(avgTicket, prevAvgTicket),
+      prevNetRevenue,
+      prevGrossProfit,
+      prevOrdersCount,
+      prevAvgTicket,
+    },
+    summary: {
+      grossSales,
+      comboDiscounts,
+      netRevenue,
+      revenueWithCost,
+      cogs,
+      grossProfit,
+      grossMarginPct,
+      costCoverage: {
+        costedProducts,
+        totalProducts,
+        percentage: totalProducts > 0 ? round1Fin((costedProducts / totalProducts) * 100) : 0,
+      },
+      hasPendingCostLines,
+      totalExpenses,
+      netProfit,
+      ordersCount,
+      avgTicket,
+    },
+    byProduct: matrix.items,
+    matrixMeta: {
+      medianVolume: matrix.medianVolume,
+      medianUnitMarginCad: matrix.medianUnitMarginCad,
+      counts: matrix.counts,
+    },
+    byCategory,
+    byExtra: extrasRes.rows.map((r: any) => ({
+      extra_id: String(r.extra_id || ''),
+      extra_name: String(r.extra_name || ''),
+      units_sold: Math.max(0, Math.trunc(Number(r.units_sold ?? 0))),
+      revenue_cad: round2Fin(Number(r.revenue_cad ?? 0)),
+    })),
+    combosSummary: {
+      comboOrdersCount,
+      soloOrdersCount,
+      comboRevenueCad,
+      soloRevenueCad,
+      comboDiscountsCad,
+      avgTicketComboCad: comboOrdersCount > 0 ? round2Fin(comboRevenueCad / comboOrdersCount) : 0,
+      avgTicketSoloCad: soloOrdersCount > 0 ? round2Fin(soloRevenueCad / soloOrdersCount) : 0,
+    },
+    hourly,
+    ratingsJoined: {
+      productsWithRatings: productItems.filter((p) => p.rating_count > 0).length,
+    },
+  };
+}
+
+export async function updateProductUnitCost(
+  id: string,
+  unitCost: number | null
+): Promise<{ id: string; base_price: number; unit_cost: number | null } | null> {
+  const db = await getDb();
+  const res = await db.query(
+    `UPDATE products
+     SET unit_cost = $1, updated_at = NOW()
+     WHERE id = $2
+     RETURNING id, base_price, unit_cost`,
+    [unitCost, id]
+  );
+
+  if (res.rows.length === 0) return null;
+  const r = res.rows[0];
+  return {
+    id: String(r.id),
+    base_price: round2Fin(Number(r.base_price)),
+    unit_cost: parseNullableCost(r.unit_cost),
+  };
+}
+
+function mapExpenseRow(r: any): ExpenseRecord {
+  const dateVal =
+    r.expense_date instanceof Date
+      ? r.expense_date.toISOString().slice(0, 10)
+      : String(r.expense_date).slice(0, 10);
+  return {
+    id: String(r.id),
+    category: String(r.category) as ExpenseCategory,
+    description: String(r.description),
+    amount: round2Fin(Number(r.amount)),
+    expense_date: dateVal,
+    created_at: new Date(r.created_at).toISOString(),
+  };
+}
+
+export async function listExpenses(
+  from?: string,
+  to?: string
+): Promise<{ expenses: ExpenseRecord[]; total: number }> {
+  const db = await getDb();
+  const conditions: string[] = [];
+  const params: any[] = [];
+
+  if (from) {
+    params.push(from);
+    conditions.push(`expense_date >= $${params.length}::date`);
+  }
+  if (to) {
+    params.push(to);
+    conditions.push(`expense_date <= $${params.length}::date`);
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const res = await db.query(
+    `SELECT id, category, description, amount, expense_date, created_at
+     FROM expenses
+     ${whereClause}
+     ORDER BY expense_date DESC, created_at DESC`,
+    params
+  );
+
+  const expenses = res.rows.map(mapExpenseRow);
+  const total = round2Fin(expenses.reduce((sum, e) => sum + e.amount, 0));
+  return { expenses, total };
+}
+
+export async function createExpense(input: ExpenseInput): Promise<ExpenseRecord> {
+  const db = await getDb();
+  const res = await db.query(
+    `INSERT INTO expenses (category, description, amount, expense_date, created_at)
+     VALUES ($1, $2, $3, $4::date, NOW())
+     RETURNING id, category, description, amount, expense_date, created_at`,
+    [input.category, input.description, input.amount, input.expense_date]
+  );
+  return mapExpenseRow(res.rows[0]);
+}
+
+export async function deleteExpense(id: string): Promise<boolean> {
+  const db = await getDb();
+  const res = await db.query(`DELETE FROM expenses WHERE id = $1 RETURNING id`, [id]);
+  return res.rows.length > 0;
 }
