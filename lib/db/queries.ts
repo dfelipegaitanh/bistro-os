@@ -1321,17 +1321,80 @@ export async function getFinanceReport(params: FinanceReportParams): Promise<Fin
     itemParams
   );
 
-  // Query 4: Previous period costed profit aggregate (for % delta)
-  const prevCogsRes = await db.query(
-    `SELECT
-       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.subtotal ELSE 0 END), 0) AS revenue_with_cost,
-       SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.unit_cost_snapshot * oi.quantity ELSE NULL END) AS cogs,
-       COALESCE(SUM(CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.quantity ELSE 0 END), 0)::int AS units_with_cost
+  // Query 3B: Order-level prorated combo_discount subtraction on costed lines (current period)
+  // Ensures for 100% costed orders: revenueWithCost === netRevenue and grossProfit === netRevenue - cogs.
+  const currCostedNetRes = await db.query(
+    `WITH order_totals AS (
+       SELECT
+         o.id AS order_id,
+         o.combo_discount,
+         COALESCE(SUM(oi.subtotal), 0) AS order_gross_subtotal
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.created_at >= $1::timestamptz
+         AND o.created_at < $2::timestamptz
+         AND o.status = ANY($3::text[])
+       GROUP BY o.id, o.combo_discount
+     )
+     SELECT
+       COALESCE(SUM(
+         CASE
+           WHEN oi.unit_cost_snapshot IS NOT NULL THEN
+             oi.subtotal - CASE
+               WHEN ot.order_gross_subtotal > 0
+               THEN ot.combo_discount * (oi.subtotal / ot.order_gross_subtotal)
+               ELSE 0
+             END
+           ELSE 0
+         END
+       ), 0) AS revenue_with_cost,
+       SUM(
+         CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.unit_cost_snapshot * oi.quantity ELSE NULL END
+       ) AS cogs,
+       COALESCE(SUM(
+         CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.quantity ELSE 0 END
+       ), 0)::int AS units_with_cost
      FROM order_items oi
-     JOIN orders o ON o.id = oi.order_id
-     WHERE o.created_at >= $1::timestamptz
-       AND o.created_at < $2::timestamptz
-       AND o.status = ANY($3::text[])`,
+     JOIN order_totals ot ON ot.order_id = oi.order_id
+     JOIN products p ON p.id = oi.product_id
+     WHERE 1=1 ${categoryClause}`,
+    itemParams
+  );
+
+  // Query 4: Previous period costed net revenue & COGS aggregate (same prorated combo_discount formula)
+  const prevCogsRes = await db.query(
+    `WITH order_totals AS (
+       SELECT
+         o.id AS order_id,
+         o.combo_discount,
+         COALESCE(SUM(oi.subtotal), 0) AS order_gross_subtotal
+       FROM orders o
+       JOIN order_items oi ON oi.order_id = o.id
+       WHERE o.created_at >= $1::timestamptz
+         AND o.created_at < $2::timestamptz
+         AND o.status = ANY($3::text[])
+       GROUP BY o.id, o.combo_discount
+     )
+     SELECT
+       COALESCE(SUM(
+         CASE
+           WHEN oi.unit_cost_snapshot IS NOT NULL THEN
+             oi.subtotal - CASE
+               WHEN ot.order_gross_subtotal > 0
+               THEN ot.combo_discount * (oi.subtotal / ot.order_gross_subtotal)
+               ELSE 0
+             END
+           ELSE 0
+         END
+       ), 0) AS revenue_with_cost,
+       SUM(
+         CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.unit_cost_snapshot * oi.quantity ELSE NULL END
+       ) AS cogs,
+       COALESCE(SUM(
+         CASE WHEN oi.unit_cost_snapshot IS NOT NULL THEN oi.quantity ELSE 0 END
+       ), 0)::int AS units_with_cost
+     FROM order_items oi
+     JOIN order_totals ot ON ot.order_id = oi.order_id`,
     [params.prevStartUtc, params.prevEndUtc, allowedStatuses]
   );
 
@@ -1524,8 +1587,16 @@ export async function getFinanceReport(params: FinanceReportParams): Promise<Fin
 
   const matrix = computeMenuMatrix(productItems);
 
-  const revenueWithCost = round2Fin(totalRevenueWithCost);
-  const cogs = hasCostedLines ? round2Fin(totalCogsKnown) : null;
+  // Use prorated combo-discount SQL CTE (Query 3B) so 100%-costed combo orders satisfy:
+  // revenueWithCost === netRevenue and grossProfit === netRevenue - cogs (never grossSales - cogs).
+  const currCostedRow = currCostedNetRes.rows[0] || {};
+  const currCostedUnits = Math.max(0, Math.trunc(Number(currCostedRow.units_with_cost ?? 0)));
+  const revenueWithCost =
+    currCostedUnits > 0 ? round2Fin(Math.max(0, Number(currCostedRow.revenue_with_cost ?? 0))) : 0;
+  const cogs =
+    currCostedUnits > 0 && currCostedRow.cogs !== null && currCostedRow.cogs !== undefined
+      ? round2Fin(Number(currCostedRow.cogs))
+      : null;
   const grossProfit = cogs !== null ? round2Fin(revenueWithCost - cogs) : null;
   const grossMarginPct =
     grossProfit !== null && revenueWithCost > 0
@@ -1534,7 +1605,8 @@ export async function getFinanceReport(params: FinanceReportParams): Promise<Fin
 
   const prevCogsRow = prevCogsRes.rows[0] || {};
   const prevUnitsWithCost = Math.max(0, Math.trunc(Number(prevCogsRow.units_with_cost ?? 0)));
-  const prevRevWithCost = round2Fin(Number(prevCogsRow.revenue_with_cost ?? 0));
+  const prevRevWithCost =
+    prevUnitsWithCost > 0 ? round2Fin(Math.max(0, Number(prevCogsRow.revenue_with_cost ?? 0))) : 0;
   const prevCogs =
     prevUnitsWithCost > 0 && prevCogsRow.cogs !== null && prevCogsRow.cogs !== undefined
       ? round2Fin(Number(prevCogsRow.cogs))

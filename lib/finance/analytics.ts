@@ -486,3 +486,64 @@ export function computePercentDelta(current: number, previous: number): number |
   }
   return round1(((current - previous) / Math.abs(previous)) * 100);
 }
+
+export interface OrderCostedLineSample {
+  subtotal: number;
+  quantity: number;
+  unit_cost_snapshot: number | null;
+}
+
+/**
+ * Pure reference calculator matching the prorated combo-discount SQL CTE in `getFinanceReport`.
+ * Ensures that for 100%-costed orders:
+ *   `revenueWithCost === netRevenue` and `grossProfit === netRevenue - cogs`.
+ * For partially-costed orders, `comboDiscount` is prorated by each costed line's share of gross subtotal.
+ */
+export function computeOrderCostedNetRevenue(
+  lines: OrderCostedLineSample[],
+  comboDiscount: number
+): {
+  revenueWithCost: number;
+  cogs: number | null;
+  grossProfit: number | null;
+  grossMarginPct: number | null;
+} {
+  const safeDiscount = Math.max(0, Number.isFinite(comboDiscount) ? comboDiscount : 0);
+  const orderGrossSubtotal = lines.reduce((sum, l) => sum + Math.max(0, Number(l.subtotal) || 0), 0);
+
+  let revWithCost = 0;
+  let cogsSum = 0;
+  let hasCosted = false;
+
+  for (const line of lines) {
+    if (line.unit_cost_snapshot === null || line.unit_cost_snapshot === undefined) {
+      continue;
+    }
+    const sub = Math.max(0, Number(line.subtotal) || 0);
+    const qty = Math.max(0, Number(line.quantity) || 0);
+    const cost = Math.max(0, Number(line.unit_cost_snapshot) || 0);
+    const lineDiscount =
+      orderGrossSubtotal > 0 ? safeDiscount * (sub / orderGrossSubtotal) : 0;
+
+    hasCosted = true;
+    revWithCost += sub - lineDiscount;
+    cogsSum += cost * qty;
+  }
+
+  if (!hasCosted) {
+    return {
+      revenueWithCost: 0,
+      cogs: null,
+      grossProfit: null,
+      grossMarginPct: null,
+    };
+  }
+
+  const revenueWithCost = round2(Math.max(0, revWithCost));
+  const cogs = round2(cogsSum);
+  const grossProfit = round2(revenueWithCost - cogs);
+  const grossMarginPct =
+    revenueWithCost > 0 ? round1((grossProfit / revenueWithCost) * 100) : null;
+
+  return { revenueWithCost, cogs, grossProfit, grossMarginPct };
+}

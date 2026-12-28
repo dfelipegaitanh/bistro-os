@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { computeOrderCostedNetRevenue } from '../lib/finance/analytics.ts';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
@@ -57,4 +58,55 @@ test('finance API routes exist and wire validators, separated queries, and timez
   assert.ok(updateCostFnMatch);
   assert.match(updateCostFnMatch[0], /UPDATE products/i);
   assert.doesNotMatch(updateCostFnMatch[0], /order_items/i);
+
+  // Prorated combo_discount subtraction MUST be wired in BOTH current and previous period CTEs
+  const orderTotalsMatches = financeFn.match(/WITH order_totals AS/gi) || [];
+  assert.ok(
+    orderTotalsMatches.length >= 2,
+    'Expected prorated order_totals CTE in both current and previous period COGS queries'
+  );
+  assert.match(financeFn, /ot\.combo_discount \* \(oi\.subtotal \/ ot\.order_gross_subtotal\)/i);
+});
+
+test('computeOrderCostedNetRevenue subtracts combo_discount so grossProfit === netRevenue - cogs (never inflated)', () => {
+  // Exact scenario reported by @verifier-final:
+  // Combo order: gross = $24.00, combo_discount = $1.50, netRevenue = $22.50, cogs = $7.50
+  const comboFull = computeOrderCostedNetRevenue(
+    [
+      { subtotal: 15.0, quantity: 1, unit_cost_snapshot: 5.0 },
+      { subtotal: 5.5, quantity: 1, unit_cost_snapshot: 1.5 },
+      { subtotal: 3.5, quantity: 1, unit_cost_snapshot: 1.0 },
+    ],
+    1.5
+  );
+
+  assert.equal(comboFull.revenueWithCost, 22.5);
+  assert.equal(comboFull.cogs, 7.5);
+  // MUST be 15.00 (22.50 - 7.50), NOT 16.50 (24.00 - 7.50)!
+  assert.equal(comboFull.grossProfit, 15.0);
+  assert.equal(comboFull.grossMarginPct, 66.7);
+
+  // Partial cost coverage: 1 costed line ($12 of $24 = 50% of gross -> bears 50% of $1.50 = $0.75 discount)
+  const comboPartial = computeOrderCostedNetRevenue(
+    [
+      { subtotal: 12.0, quantity: 1, unit_cost_snapshot: 4.0 },
+      { subtotal: 12.0, quantity: 1, unit_cost_snapshot: null },
+    ],
+    1.5
+  );
+  assert.equal(comboPartial.revenueWithCost, 11.25);
+  assert.equal(comboPartial.cogs, 4.0);
+  assert.equal(comboPartial.grossProfit, 7.25);
+
+  // Zero cost coverage: MUST return cogs = null, grossProfit = null (never 100% margin)
+  const comboPending = computeOrderCostedNetRevenue(
+    [{ subtotal: 24.0, quantity: 1, unit_cost_snapshot: null }],
+    1.5
+  );
+  assert.deepEqual(comboPending, {
+    revenueWithCost: 0,
+    cogs: null,
+    grossProfit: null,
+    grossMarginPct: null,
+  });
 });
