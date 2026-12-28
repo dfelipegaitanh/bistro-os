@@ -9,6 +9,7 @@ export interface ExtraOption {
   id: string;
   name: string;
   price: number;
+  unitCost?: number;
   icon: string;
   categories?: string[];
 }

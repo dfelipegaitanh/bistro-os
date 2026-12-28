@@ -34,11 +34,12 @@ import {
   checkRatingSubmissionEligibility,
   isValidRatingToken,
 } from '@/lib/ratings/ratings';
+import { computeUnitCostSnapshot, parseNullableCost } from '@/lib/finance/costSnapshot';
 
 const ORDER_ITEMS_SELECT_SQL = `
   SELECT oi.id, oi.order_id, oi.product_id, p.name as product_name,
          p.category_id,
-         oi.quantity, oi.unit_price, oi.subtotal, oi.modifiers,
+         oi.quantity, oi.unit_price, oi.unit_cost_snapshot, oi.subtotal, oi.modifiers,
          oi.notes, oi.combo_parent_id, oi.status
   FROM order_items oi
   JOIN products p ON oi.product_id = p.id
@@ -76,6 +77,7 @@ function mapOrderItemRow(row: any): OrderItemDetail {
     category_id: row.category_id || undefined,
     quantity: Number(row.quantity),
     unit_price: Number(row.unit_price),
+    unit_cost_snapshot: parseNullableCost(row.unit_cost_snapshot),
     subtotal: Number(row.subtotal),
     status: row.status,
     modifiers: normalizeModifiers(row.modifiers),
@@ -125,6 +127,7 @@ function resolveModifiers(
 ): {
   modifiers: OrderItemModifiers;
   extrasUnitCost: number;
+  resolvedExtras: Array<{ id: string; name: string; price: number; unitCost?: number }>;
 } {
   const withoutSet = new Set<string>();
   if (Array.isArray(input?.without)) {
@@ -137,6 +140,7 @@ function resolveModifiers(
   }
 
   const extrasSnapshots: OrderItemModifiers['extras'] = [];
+  const resolvedExtras: Array<{ id: string; name: string; price: number; unitCost?: number }> = [];
   let extrasUnitCost = 0;
 
   if (Array.isArray(input?.extras) && input.extras.length > 0) {
@@ -150,6 +154,12 @@ function resolveModifiers(
         name: catalogExtra.name,
         price: catalogExtra.price,
       });
+      resolvedExtras.push({
+        id: catalogExtra.id,
+        name: catalogExtra.name,
+        price: catalogExtra.price,
+        unitCost: catalogExtra.unitCost,
+      });
       extrasUnitCost = Number((extrasUnitCost + catalogExtra.price).toFixed(2));
     }
   }
@@ -160,6 +170,7 @@ function resolveModifiers(
       extras: extrasSnapshots,
     },
     extrasUnitCost,
+    resolvedExtras,
   };
 }
 
@@ -303,6 +314,7 @@ interface ProcessedLineItem {
   category_id: string;
   quantity: number;
   unit_price: number;
+  unit_cost_snapshot: number | null;
   subtotal: number;
   modifiers: OrderItemModifiers;
   notes: string | null;
@@ -312,6 +324,7 @@ interface ProcessedLineItem {
     category_id: string;
     quantity: number;
     unit_price: number;
+    unit_cost_snapshot: number | null;
     subtotal: number;
     modifiers: OrderItemModifiers;
     notes: string | null;
@@ -344,7 +357,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
   }
 
   const productsRes = await db.query(
-    `SELECT id, category_id, name, base_price, is_available FROM products WHERE id = ANY($1::text[])`,
+    `SELECT id, category_id, name, base_price, unit_cost, is_available FROM products WHERE id = ANY($1::text[])`,
     [Array.from(productIdSet)]
   );
   const productMap = new Map(productsRes.rows.map((p) => [p.id, p]));
@@ -363,9 +376,13 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
       throw new Error(`Invalid or unavailable product_id: ${item.product_id}`);
     }
 
-    const { modifiers, extrasUnitCost } = resolveModifiers(item.modifiers, String(prod.category_id));
+    const { modifiers, extrasUnitCost, resolvedExtras } = resolveModifiers(
+      item.modifiers,
+      String(prod.category_id)
+    );
     const notes = normalizeNotes(item.notes);
     const unitPrice = Number((Number(prod.base_price) + extrasUnitCost).toFixed(2));
+    const unitCostSnapshot = computeUnitCostSnapshot(prod.unit_cost, resolvedExtras);
     const subtotal = Number((unitPrice * item.quantity).toFixed(2));
     grossTotal = Number((grossTotal + subtotal).toFixed(2));
 
@@ -404,6 +421,10 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
         const childResolved = resolveModifiers(child.modifiers, String(childProd.category_id));
         const childNotes = normalizeNotes(child.notes);
         const childUnitPrice = Number((Number(childProd.base_price) + childResolved.extrasUnitCost).toFixed(2));
+        const childUnitCostSnapshot = computeUnitCostSnapshot(
+          childProd.unit_cost,
+          childResolved.resolvedExtras
+        );
         grossTotal = Number((grossTotal + childUnitPrice).toFixed(2));
 
         processedChildren.push({
@@ -412,6 +433,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
           category_id: childProd.category_id,
           quantity: 1,
           unit_price: childUnitPrice,
+          unit_cost_snapshot: childUnitCostSnapshot,
           subtotal: childUnitPrice,
           modifiers: childResolved.modifiers,
           notes: childNotes,
@@ -427,6 +449,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
       category_id: prod.category_id,
       quantity: item.quantity,
       unit_price: unitPrice,
+      unit_cost_snapshot: unitCostSnapshot,
       subtotal,
       modifiers,
       notes,
@@ -458,14 +481,15 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
 
     for (const pItem of processedItems) {
       const parentInsert = await tx.query(
-        `INSERT INTO order_items (order_id, product_id, quantity, unit_price, subtotal, modifiers, notes, combo_parent_id, status, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, NULL, 'PENDING', clock_timestamp())
+        `INSERT INTO order_items (order_id, product_id, quantity, unit_price, unit_cost_snapshot, subtotal, modifiers, notes, combo_parent_id, status, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, NULL, 'PENDING', clock_timestamp())
          RETURNING id`,
         [
           orderId,
           pItem.product_id,
           pItem.quantity,
           pItem.unit_price,
+          pItem.unit_cost_snapshot,
           pItem.subtotal,
           JSON.stringify(pItem.modifiers),
           pItem.notes,
@@ -480,6 +504,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
         category_id: pItem.category_id,
         quantity: pItem.quantity,
         unit_price: pItem.unit_price,
+        unit_cost_snapshot: pItem.unit_cost_snapshot,
         subtotal: pItem.subtotal,
         status: 'PENDING',
         modifiers: pItem.modifiers,
@@ -489,14 +514,15 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
 
       for (const child of pItem.children) {
         const childInsert = await tx.query(
-          `INSERT INTO order_items (order_id, product_id, quantity, unit_price, subtotal, modifiers, notes, combo_parent_id, status, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, 'PENDING', clock_timestamp())
+          `INSERT INTO order_items (order_id, product_id, quantity, unit_price, unit_cost_snapshot, subtotal, modifiers, notes, combo_parent_id, status, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, 'PENDING', clock_timestamp())
            RETURNING id`,
           [
             orderId,
             child.product_id,
             child.quantity,
             child.unit_price,
+            child.unit_cost_snapshot,
             child.subtotal,
             JSON.stringify(child.modifiers),
             child.notes,
@@ -511,6 +537,7 @@ export async function createOrderAtomic(params: CreateOrderParams): Promise<Crea
           category_id: child.category_id,
           quantity: child.quantity,
           unit_price: child.unit_price,
+          unit_cost_snapshot: child.unit_cost_snapshot,
           subtotal: child.subtotal,
           status: 'PENDING',
           modifiers: child.modifiers,

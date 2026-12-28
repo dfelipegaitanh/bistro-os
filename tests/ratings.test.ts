@@ -169,7 +169,8 @@ test('v7 DDL migration never re-runs seed.sql when products exist, and getKitche
   assert.match(schemaSql, /idx_orders_rating_token/i);
   assert.match(schemaSql, /idx_item_ratings_product/i);
 
-  assert.match(dbIndexSrc, /CURRENT_SCHEMA_VERSION\s*=\s*7/);
+  const versionMatch = dbIndexSrc.match(/CURRENT_SCHEMA_VERSION\s*=\s*(\d+)/);
+  assert.ok(versionMatch && Number(versionMatch[1]) >= 7, 'CURRENT_SCHEMA_VERSION must be >= 7');
   assert.match(dbIndexSrc, /existingProductCount\s*===\s*0/);
   assert.match(dbIndexSrc, /UPDATE orders SET rating_token = gen_random_uuid\(\) WHERE rating_token IS NULL/i);
 

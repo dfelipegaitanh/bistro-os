@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
     name VARCHAR(150) NOT NULL,
     description TEXT,
     base_price DECIMAL(10, 2) NOT NULL CHECK (base_price >= 0),
+    unit_cost DECIMAL(10, 2) CHECK (unit_cost >= 0),
     image_url TEXT,
     is_available BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS order_items (
     product_id VARCHAR(100) NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     quantity INT NOT NULL CHECK (quantity > 0),
     unit_price DECIMAL(10, 2) NOT NULL CHECK (unit_price >= 0),
+    unit_cost_snapshot DECIMAL(10, 2) CHECK (unit_cost_snapshot >= 0),
     subtotal DECIMAL(10, 2) NOT NULL CHECK (subtotal >= 0),
     modifiers JSONB NOT NULL DEFAULT '{"without":[],"extras":[]}'::jsonb,
     notes TEXT,
@@ -84,6 +86,17 @@ CREATE TABLE IF NOT EXISTS item_ratings (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 7. EXPENSES (Gastos Fijos, Nómina, Servicios y Merma para /finance)
+CREATE TABLE IF NOT EXISTS expenses (
+    id VARCHAR(100) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    category VARCHAR(40) NOT NULL
+        CHECK (category IN ('arriendo','nomina','servicios','merma','marketing','insumos_extra','otro')),
+    description TEXT NOT NULL,
+    amount DECIMAL(10, 2) NOT NULL CHECK (amount > 0),
+    expense_date DATE NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Índices de Rendimiento
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
@@ -92,3 +105,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_rating_token ON orders(rating_token
 CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_order_items_combo_parent ON order_items(combo_parent_id);
 CREATE INDEX IF NOT EXISTS idx_item_ratings_product ON item_ratings(product_id);
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);

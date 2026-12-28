@@ -26,7 +26,7 @@ declare global {
   var __dbSchemaVersion: number | undefined;
 }
 
-export const CURRENT_SCHEMA_VERSION = 7;
+export const CURRENT_SCHEMA_VERSION = 8;
 
 let cachedClient: DbClient | undefined = globalThis.__dbClientInstance;
 
@@ -194,6 +194,18 @@ async function ensureInitialized(client: DbClient): Promise<void> {
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
         CREATE INDEX IF NOT EXISTS idx_item_ratings_product ON item_ratings(product_id);
+        ALTER TABLE products ADD COLUMN IF NOT EXISTS unit_cost DECIMAL(10, 2) CHECK (unit_cost >= 0);
+        ALTER TABLE order_items ADD COLUMN IF NOT EXISTS unit_cost_snapshot DECIMAL(10, 2) CHECK (unit_cost_snapshot >= 0);
+        CREATE TABLE IF NOT EXISTS expenses (
+          id VARCHAR(100) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+          category VARCHAR(40) NOT NULL
+            CHECK (category IN ('arriendo','nomina','servicios','merma','marketing','insumos_extra','otro')),
+          description TEXT NOT NULL,
+          amount DECIMAL(10, 2) NOT NULL CHECK (amount > 0),
+          expense_date DATE NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
       `);
 
       // Persistent schema version guard:
