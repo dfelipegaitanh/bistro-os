@@ -494,3 +494,125 @@ test('8. ratings lifecycle: token privacy on /api/orders, 409 before SERVED/dupl
   assert.equal(metricsRes.data.ratings.avgOrderStars, 5);
   assert.equal(metricsRes.data.ratings.recentFeedback.length, 1);
 });
+
+test('9. finance accounting: pending_cost on NULL, immutable unit_cost_snapshot, combo discount subtraction, expenses CRUD', async () => {
+  const todayBogota = getTodayDateOrToday();
+  function getTodayDateOrToday() {
+    return getTodayInBogota();
+  }
+
+  // A. Before setting any unit_cost, empanaditas-criollas (already SERVED in test 8) MUST be pending_cost (NOT 100% margin!)
+  const reportBefore = await apiJson(
+    `/api/finance/report?from=${todayBogota}&to=${todayBogota}&tz=America/Bogota`
+  );
+  assert.equal(reportBefore.status, 200);
+  const empRow = reportBefore.data.byProduct.find((p) => p.product_id === 'empanaditas-criollas');
+  assert.ok(empRow, 'SERVED empanaditas must appear in report');
+  assert.equal(empRow.bcg, 'pending_cost');
+  assert.equal(empRow.cogs_cad, null);
+  assert.equal(empRow.gross_margin_pct, null);
+  assert.equal(reportBefore.data.summary.hasPendingCostLines, true);
+
+  // B. Set unit_cost on 3 products for a 100%-costed Combo Criollo order
+  const costRes1 = await apiJson('/api/finance/costs/arepitas-choclo', {
+    method: 'PATCH',
+    body: JSON.stringify({ unit_cost: 2.0 }),
+  });
+  assert.equal(costRes1.status, 200);
+  assert.equal(costRes1.data.product.unit_cost, 2.0);
+
+  const costRes2 = await apiJson('/api/finance/costs/malta-leche-condensada', {
+    method: 'PATCH',
+    body: JSON.stringify({ unit_cost: 1.5 }),
+  });
+  assert.equal(costRes2.status, 200);
+
+  const costRes3 = await apiJson('/api/finance/costs/paisa-montanera', {
+    method: 'PATCH',
+    body: JSON.stringify({ unit_cost: 8.0 }),
+  });
+  assert.equal(costRes3.status, 200);
+
+  // Create & SERVE a Combo Criollo order (100% costed):
+  // paisa-montanera ($20.50, cost $8.00) + arepitas-choclo ($6.00, cost $2.00) + malta-leche-condensada ($4.50, cost $1.50)
+  // gross = $31.00, combo_discount = $1.50, netRevenue = $29.50, cogs = $11.50 -> grossProfit MUST be $18.00 (NOT $19.50!)
+  const comboOrdRes = await apiJson('/api/orders', {
+    method: 'POST',
+    body: JSON.stringify({
+      idempotency_key: crypto.randomUUID(),
+      customer_name: 'Finance Combo',
+      items: [
+        {
+          product_id: 'paisa-montanera',
+          quantity: 1,
+          combo_children: [
+            { product_id: 'arepitas-choclo' },
+            { product_id: 'malta-leche-condensada' },
+          ],
+        },
+      ],
+    }),
+  });
+  assert.equal(comboOrdRes.status, 201);
+  const comboOrderId = comboOrdRes.data.order.id;
+  assert.equal(comboOrdRes.data.order.total_amount, 29.5);
+  assert.equal(comboOrdRes.data.order.combo_discount, 1.5);
+  const parentItem = comboOrdRes.data.order.items.find((i) => i.product_id === 'paisa-montanera');
+  assert.equal(parentItem?.unit_cost_snapshot, 8.0);
+
+  for (const nextStatus of ['IN_PREP', 'READY', 'SERVED']) {
+    const step = await apiJson(`/api/orders/${comboOrderId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: nextStatus }),
+    });
+    assert.equal(step.status, 200);
+  }
+
+  // C. Mutate products.unit_cost AFTER sale -> historical unit_cost_snapshot MUST NOT change!
+  const bumpCost = await apiJson('/api/finance/costs/paisa-montanera', {
+    method: 'PATCH',
+    body: JSON.stringify({ unit_cost: 15.0 }),
+  });
+  assert.equal(bumpCost.status, 200);
+  assert.equal(bumpCost.data.product.unit_cost, 15.0);
+
+  // Expenses CRUD
+  const expCreate = await apiJson('/api/finance/expenses', {
+    method: 'POST',
+    body: JSON.stringify({
+      category: 'merma',
+      description: 'Aceite descartado',
+      amount: 5.0,
+      expense_date: todayBogota,
+    }),
+  });
+  assert.equal(expCreate.status, 201);
+  const expenseId = expCreate.data.expense.id;
+
+  const expList = await apiJson(`/api/finance/expenses?from=${todayBogota}&to=${todayBogota}`);
+  assert.equal(expList.status, 200);
+  assert.equal(expList.data.total, 5.0);
+
+  // Report check: historical COGS MUST still be $11.50 (NOT $18.50!), grossProfit MUST be $18.00 (prorated net minus cogs!), netProfit = 18.00 - 5.00 = 13.00
+  const reportAfter = await apiJson(
+    `/api/finance/report?from=${todayBogota}&to=${todayBogota}&tz=America/Bogota`
+  );
+  assert.equal(reportAfter.status, 200);
+  assert.equal(reportAfter.data.summary.cogs, 11.5);
+  assert.equal(reportAfter.data.summary.revenueWithCost, 29.5);
+  assert.equal(reportAfter.data.summary.grossProfit, 18.0);
+  assert.equal(reportAfter.data.summary.totalExpenses, 5.0);
+  assert.equal(reportAfter.data.summary.netProfit, 13.0);
+
+  // CANCELLED churros-criollos from test 6B MUST remain excluded from byProduct
+  assert.equal(
+    reportAfter.data.byProduct.some((p) => p.product_id === 'churros-criollos'),
+    false
+  );
+
+  // Delete expense and verify 404 on second delete
+  const expDel = await apiJson(`/api/finance/expenses/${expenseId}`, { method: 'DELETE' });
+  assert.equal(expDel.status, 200);
+  const expDelAgain = await apiJson(`/api/finance/expenses/${expenseId}`, { method: 'DELETE' });
+  assert.equal(expDelAgain.status, 404);
+});

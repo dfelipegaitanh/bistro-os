@@ -203,6 +203,12 @@ export default function AdminPage() {
             >
               📺 Turnos
             </Link>
+            <Link
+              href="/finance"
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-200 font-mono text-[11px]"
+            >
+              💰 Abrir Finanzas Completas →
+            </Link>
 
             {/* SSE Indicator */}
             <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.06] text-neutral-400">

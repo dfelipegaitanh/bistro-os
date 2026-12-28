@@ -242,6 +242,38 @@ export default function HomePage() {
               </span>
             </div>
           </Link>
+
+          {/* Finance & Profitability Card */}
+          <Link
+            href="/finance"
+            className="group relative p-8 rounded-2xl bg-gradient-to-b from-teal-500/[0.08] to-transparent border border-teal-500/20 hover:border-teal-400/50 transition-all duration-300 flex flex-col justify-between shadow-2xl overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 w-40 h-40 bg-teal-500/10 rounded-full blur-2xl group-hover:bg-teal-500/20 transition-colors pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform duration-300">
+                💰
+              </div>
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-teal-400 font-semibold">
+                  Contabilidad Real
+                </span>
+                <h2 className="text-2xl font-serif font-medium text-white group-hover:text-teal-200 transition-colors">
+                  Finanzas & Margen (/finance)
+                </h2>
+                <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
+                  COGS histórico congelado, ganancia bruta real, gastos operativos, matriz BCG cruzada con ★, curva horaria, CSV y simulador ¿Y si...?
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
+              <span className="text-neutral-500 font-mono">Rentabilidad & BCG</span>
+              <span className="text-teal-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                Abrir Finanzas →
+              </span>
+            </div>
+          </Link>
         </div>
       </section>
 
