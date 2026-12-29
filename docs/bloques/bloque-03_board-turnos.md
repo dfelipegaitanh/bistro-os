@@ -38,7 +38,7 @@ flowchart LR
 
 | Subpunto | Hash | Fecha | Resumen | Documentación detallada |
 | :---: | :---: | :---: | :--- | :--- |
-| **3.1** | `0aa56d9` | `2026-12-27_13-56` | Crea `lib/board/boardState.ts`, `app/board/_components/BoardColumn.tsx` y `app/board/page.tsx` (TV de turnos en vivo con sanitización pública, pulso 8 s, timbre opcional y Wake Lock) + enlaces desde `/` y `/kitchen`. | [2026-12-27_13-56_0aa56d9.md](../commits/2026-12-27_13-56_0aa56d9.md) |
+| **3.1** | `0aa56d9` | `2026-12-27_13-56` | Crea [`lib/board/boardState.ts`](../../lib/board/boardState.ts), [`app/board/_components/BoardColumn.tsx`](../../app/board/_components/BoardColumn.tsx) y [`app/board/page.tsx`](../../app/board/page.tsx) (TV de turnos en vivo con sanitización pública, pulso 8 s, timbre opcional y Wake Lock) + enlaces desde `/` y `/kitchen`. | [2026-12-27_13-56_0aa56d9.md](../commits/2026-12-27_13-56_0aa56d9.md) |
 
 ---
 
@@ -51,7 +51,7 @@ npm test && npx tsc --noEmit
 
 | Archivo de pruebas | Tests | Qué cubre |
 | :--- | :---: | :--- |
-| `tests/board-state.test.ts` *(nuevo en 3.1)* | **5** | Sanitización estricta en `toPublicBoardTicket` (cero `total_amount`, `combo_discount`, `idempotency_key`, `items`, `rating_token`), partición y ordenamiento (`preparing` ASC vs `ready` DESC), detección de paso a `READY` (`didTransitionToReady`, `READY_HIGHLIGHT_MS = 8000`, cero chimes duplicados), ciclo de vida SSE completo con Undo (`READY → IN_PREP`) y Reabrir (`SERVED → READY`), y verificación de rutas/enlaces y privacidad estática en `app/board/**`. |
+| [`tests/board-state.test.ts`](../../tests/board-state.test.ts) *(nuevo en 3.1)* | **5** | Sanitización estricta en `toPublicBoardTicket` (cero `total_amount`, `combo_discount`, `idempotency_key`, `items`, `rating_token`), partición y ordenamiento (`preparing` ASC vs `ready` DESC), detección de paso a `READY` (`didTransitionToReady`, `READY_HIGHLIGHT_MS = 8000`, cero chimes duplicados), ciclo de vida SSE completo con Undo (`READY → IN_PREP`) y Reabrir (`SERVED → READY`), y verificación de rutas/enlaces y privacidad estática en `app/board/**`. |
 | Suites previas (`recipes`, `kiosk-cart`, `realtime-client`, `hygiene`, `kitchen-*`) | **47** | Sin regresiones (Bloques 1–2 + 68 recetas/30 bases intactos). |
 
 **Total al cierre del Bloque 3:** `52/52` pruebas unitarias pasando (`0` fallos) y `npx tsc --noEmit` con `0` errores.
@@ -61,4 +61,4 @@ npm test && npx tsc --noEmit
 ## 5. Estado general del proyecto al cierre
 
 - **Rama `innovations`:** tres bloques completos, verificados y etiquetados (`bloque-01-precios-idempotencia`, `bloque-02-kds-pro`, `bloque-03-board-turnos`), con el flujo en vivo `Kiosko → Cocina → TV de Turnos` 100% funcional de punta a punta.
-- **Próximo bloque en el plan:** **Bloque 4 — Personalización Real en `/kiosk`, Pizzas y Persistencia `localStorage`** (`bistro-kiosk-cart:v1`, campo `notes` por ítem en `CartItemCard` y `OrderConfirmedModal`, exclusiones curadas por plato en `lib/kiosk/exclusions.ts` con 0 cebolla/piña en pizzas, y extras propios de pizzas con validación por categoría en servidor).
+- **Próximo bloque en el plan:** **Bloque 4 — Personalización Real en `/kiosk`, Pizzas y Persistencia `localStorage`** (`bistro-kiosk-cart:v1`, campo `notes` por ítem en `CartItemCard` y `OrderConfirmedModal`, exclusiones curadas por plato en [`lib/kiosk/exclusions.ts`](../../lib/kiosk/exclusions.ts) con 0 cebolla/piña en pizzas, y extras propios de pizzas con validación por categoría en servidor).

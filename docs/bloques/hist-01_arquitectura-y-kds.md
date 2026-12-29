@@ -54,5 +54,5 @@ flowchart LR
 
 ## 5. Estado general al cierre
 
-- Esquema de BD en **v2** con migraciones incrementales idempotentes en `lib/db/index.ts`.
+- Esquema de BD en **v2** con migraciones incrementales idempotentes en [`lib/db/index.ts`](../../lib/db/index.ts).
 - Flujo completo de órdenes con idempotencia, extras, exclusiones y combos padre-hijo persistidos en PostgreSQL y visibles en `/kitchen`.
