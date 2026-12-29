@@ -4,10 +4,15 @@ A full-stack fast-casual Colombian street-food platform built with **Next.js 15 
 
 ## Core Modules
 
-- **Home Hub (`/`)**: Navigation hub with live SSE connection status across all stations.
-- **Self-Ordering Kiosk (`/kiosk`)**: Touch-first menu catalog (`68` dishes), per-unit combo bundling (`Combo Criollo` with side/drink swaps and replication), ingredient exclusions & paid extras, mandatory customer name, and idempotent order submission (`UUID v4` `idempotency_key`).
-- **Kitchen Display System (`/kitchen`)**: Real-time Kanban board (`PENDING` → `IN_PREP` → `READY` → `SERVED`) fed by Server-Sent Events (`/api/realtime`), synthesized Web Audio API chimes, explicit combo parent-child grouping, modifier/notes badges (`✕` exclusions, `+` extras), and an isolated memoized `<TicketTimer />` (`<5m` green, `5–10m` amber, `>=10m` red).
+- **Home Hub (`/`)**: Navigation hub with live SSE connection status across all stations, including direct access to `/finance`.
+- **Self-Ordering Kiosk (`/kiosk`)**: Touch-first menu catalog (`68` dishes), per-unit combo bundling (`Combo Criollo` with side/drink swaps and replication), ingredient exclusions & paid extras, mandatory customer name, star rating badges (`>= 3` votes), `"⭐ Mejor calificados"` filter, post-checkout `/rate/[token]` survey link, and idempotent order submission (`UUID v4` `idempotency_key`).
+- **Kitchen Display System (`/kitchen`)**: Real-time Kanban board (`PENDING` → `IN_PREP` → `READY` → `SERVED`) fed by Server-Sent Events (`/api/realtime`), synthesized Web Audio API chimes, explicit combo parent-child grouping, modifier/notes badges (`✕` exclusions, `+` extras), order history drawer with survey links / rated badges, and an isolated memoized `<TicketTimer />` (`<5m` green, `5–10m` amber, `>=10m` red).
+- **Order Status Board (`/board`)**: Public real-time turn display showing preparing and ready order numbers over SSE without exposing private rating tokens.
+- **Operations Admin (`/admin`)**: Daily operational KPIs (`America/Bogota`), ratings summary panel (`AdminRatingsPanel`), inline price editing, and `86`/availability toggles broadcast live via `CATALOG_UPDATED`, with direct link to `/finance`.
+- **Post-Delivery Survey (`/rate/[token]`)**: Mobile-first 1–5★ order and per-item rating flow with quick tags, 240-char comments, UUID validation, and atomic locks covering `NOT_FOUND`, `NOT_DELIVERED`, `CANCELLED`, and `ALREADY_RATED` states.
+- **Finance & Profitability Dashboard (`/finance`)**: Revenue, prorated combo discounts, immutable historical COGS snapshots (`unit_cost_snapshot`), gross/net profit, operating expenses CRUD, 2×2 BCG Menu Engineering matrix (`star` / `workhorse` / `puzzle` / `dog` / `pending_cost`) crossed with `★` ratings, `00..23` hourly sales curve (`America/Bogota`), in-memory What-If simulator, and UTF-8 BOM CSV export (formula-injection safe).
 - **Visual Recipe Manual (`/recipes` & `/recipes/[id]`)**: Step-by-step beginner-friendly prep guides for all **68 dishes** with dynamic category counts tied to active search/difficulty filters, URL-persisted filter state across navigation (`?category=&difficulty=&q=`), scalable ingredient checklists (`1x` / `2x` / `4x`), phase-grouped cooking timelines with built-in Web Audio timers, visual doneness cues, and layer-by-layer plating blueprints.
+- **Batch Prep Calculator (`/recipes/prep`)**: Production prep-list calculator with presets, normalized unit consolidation, unquantified ingredient isolation (no `NaN`), reusable base discovery, clipboard export, and print-friendly layout (`print:`).
 - **House Bases Library (`/recipes/bases`)**: Dedicated searchable section for the **30 reusable bases** (`24` sauces/dressings, `4` marinades/adobos, `2` artisan pizza doughs), featuring support photography, links to every dish using each base, and interactive hover/focus/tap quick-recipe popovers (`interestfor` + `popover="hint"` + progressive CSS Anchor Positioning with conditional polyfills).
 
 ## Catalog & Visual Assets
@@ -25,11 +30,18 @@ A full-stack fast-casual Colombian street-food platform built with **Next.js 15 
 
 ## API Endpoints
 
-- `GET /api/menu` — Active categories and available products from PostgreSQL/PGlite.
-- `GET /api/orders` & `POST /api/orders` — Active KDS tickets and atomic idempotent order creation (server-authoritative pricing for extras, `combo_discount`, `modifiers JSONB`, `notes TEXT`, and explicit `combo_parent_id`).
-- `PATCH /api/orders/[id]/status` — Validated order status transitions with SSE broadcast.
-- `GET /api/realtime` — Server-Sent Events stream (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `CATALOG_UPDATED`).
+- `GET /api/menu` — Active categories and available products from PostgreSQL/PGlite, including aggregated `avg_rating` and `rating_count` via `LEFT JOIN`.
+- `GET /api/orders` & `POST /api/orders` — Active KDS tickets (never exposing `rating_token`) and atomic idempotent order creation (server-authoritative pricing for extras, `combo_discount`, `modifiers JSONB`, `notes TEXT`, `combo_parent_id`, and `unit_cost_snapshot`).
+- `PATCH /api/orders/[id]/status` — Validated order status transitions (setting `served_at`) with SSE broadcast.
+- `GET /api/admin/metrics` — Daily operational KPIs (`America/Bogota`) and post-delivery `ratings` summary.
+- `GET /api/admin/products` & `PATCH /api/admin/products/[id]` — Catalog listing and price/`86` availability updates (`CATALOG_UPDATED` broadcast).
+- `GET /api/rate/[token]` & `POST /api/rate/[token]` — Post-delivery rating eligibility check and atomic 1–5★ submission (`RATING_SUBMITTED` broadcast).
+- `GET /api/finance/report` — Aggregated profitability report (with prorated `combo_discount`, period-over-period delta, BCG matrix data, hourly curve, and cost coverage).
+- `PATCH /api/finance/costs/[id]` — Updates `products.unit_cost` without mutating historical `order_items.unit_cost_snapshot`.
+- `GET /api/finance/expenses`, `POST /api/finance/expenses` & `DELETE /api/finance/expenses/[id]` — Operating expenses CRUD.
+- `GET /api/realtime` — Server-Sent Events stream (`ORDER_CREATED`, `ORDER_STATUS_CHANGED`, `CATALOG_UPDATED`, `RATING_SUBMITTED`).
 - `GET /api/recipes` & `GET /api/recipes/[id]` — Filtered recipe catalog and individual dish guides.
+- `POST /api/db/query` — Local database inspector query endpoint used by `/db`.
 
 ## Quick Start
 
@@ -38,16 +50,22 @@ npm install
 npm run dev
 ```
 
-> **PGlite auto-sync:** On first boot (and whenever `CURRENT_SCHEMA_VERSION` advances in `lib/db/index.ts`, currently `5`), the server automatically initializes `lib/db/schema.sql`, applies idempotent `ALTER TABLE` migrations, and syncs `lib/db/seed.sql` using `ON CONFLICT DO UPDATE`. Do **not** run `npm run db:seed` while `npm run dev` is running, because both processes contend for the local lock under `data/pglite_db/`.
+> **PGlite auto-sync & schema v8:** On first boot (and whenever `CURRENT_SCHEMA_VERSION` advances in `lib/db/index.ts`, currently `8`), the server initializes `lib/db/schema.sql` and applies idempotent DDL migrations (`_schema_meta`, `served_at`, `rating_token`, `order_ratings`, `item_ratings`, `unit_cost`, `unit_cost_snapshot`, `expenses`). `seed.sql` runs automatically **only when `products` is empty**, so upgrades preserve `/admin` edits. `npm run db:seed` is a **manual full reset**—run it only while `npm run dev` is stopped so processes do not contend for the lock under `data/pglite_db/`.
 
 ### Useful Scripts
 
 ```bash
-npm run dev      # Start Next.js dev server on http://localhost:3000
-npm run build    # Production build
-npm test         # Run Node test suite (tests/recipes.test.ts)
-npm run db:seed  # Manual standalone seed (run only while dev server is stopped)
+npm run dev               # Start Next.js dev server on http://localhost:3000
+npm run dev:sandbox       # Isolated sandbox dev server on :3001 (data/pglite_sandbox/)
+npm run build             # Production build
+npm test                  # Run Node unit test suite (tests/**/*.test.ts)
+npm run test:integration  # Run isolated memory:// HTTP integration suite (.next-integration)
+npm run db:seed           # Manual full DB reset & seed (run only while dev server is stopped)
 ```
+
+### Block & Commit Documentation
+
+Detailed junior-friendly logs for each commit and block summary live in [`docs/commits/`](docs/commits/) and [`docs/bloques/`](docs/bloques/) (covering tags `bloque-01-precios-idempotencia` through `bloque-08-finanzas-rentabilidad`).
 
 ---
 

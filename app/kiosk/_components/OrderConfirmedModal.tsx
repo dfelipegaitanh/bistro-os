@@ -1,6 +1,7 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
+import Link from 'next/link';
 import { OrderSummary } from '@/types/domain';
 
 interface OrderConfirmedModalProps {
@@ -11,7 +12,24 @@ interface OrderConfirmedModalProps {
 
 /** Full-screen post-checkout modal presenting the sequential ticket number and countdown reset. */
 export function OrderConfirmedModal({ order, countdown, onReset }: OrderConfirmedModalProps) {
+  const [copiedRateLink, setCopiedRateLink] = useState(false);
+
   if (!order) return null;
+
+  const ratePath = order.rating_token ? `/rate/${order.rating_token}` : null;
+
+  const handleCopyRateLink = async () => {
+    if (!ratePath) return;
+    const fullUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}${ratePath}` : ratePath;
+    try {
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedRateLink(true);
+      setTimeout(() => setCopiedRateLink(false), 2000);
+    } catch {
+      setCopiedRateLink(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-[#09090b]/98 backdrop-blur-3xl flex flex-col items-center justify-center p-6 text-center animate-in fade-in duration-200">
@@ -70,6 +88,11 @@ export function OrderConfirmedModal({ order, countdown, onReset }: OrderConfirme
                     ].join(' · ')}
                   </p>
                 )}
+                {item.notes && item.notes.trim().length > 0 && (
+                  <p className="text-[10px] font-mono text-amber-300/90 mt-0.5">
+                    📝 Nota: {item.notes.trim()}
+                  </p>
+                )}
               </div>
             );
           })}
@@ -84,6 +107,32 @@ export function OrderConfirmedModal({ order, countdown, onReset }: OrderConfirme
         <p className="text-xs text-neutral-400 leading-relaxed">
           Toma asiento. Te llamaremos por tu número de turno en cuanto esté listo tu pedido en cocina.
         </p>
+
+        {/* Post-delivery Survey Link */}
+        {ratePath && (
+          <div className="rounded-xl bg-amber-500/[0.07] border border-amber-500/25 p-3 space-y-2 text-left">
+            <p className="text-[11px] font-medium text-amber-200">
+              ⭐ ¿Qué tal estuvo? Califícanos cuando pruebes tu pedido
+            </p>
+            <div className="flex items-center gap-2">
+              <Link
+                href={ratePath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 text-[11px] font-mono text-amber-300 hover:text-amber-200 underline truncate"
+              >
+                {ratePath}
+              </Link>
+              <button
+                type="button"
+                onClick={handleCopyRateLink}
+                className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-[10px] font-mono text-amber-100 shrink-0 cursor-pointer"
+              >
+                {copiedRateLink ? '✓ Copiado' : 'Copiar link'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Auto-reset Countdown */}
         <div className="pt-2">

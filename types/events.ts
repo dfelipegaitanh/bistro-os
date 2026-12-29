@@ -19,6 +19,7 @@ export type RealtimeEvent =
         old_status: OrderStatus;
         new_status: OrderStatus;
         updated_at?: string;
+        order?: OrderSummary;
       };
     }
   | {
@@ -26,5 +27,14 @@ export type RealtimeEvent =
       payload: {
         timestamp: number;
         reason?: string;
+      };
+    }
+  | {
+      type: 'RATING_SUBMITTED';
+      payload: {
+        order_id: string;
+        order_number?: number;
+        stars: number;
+        submitted_at: string;
       };
     };

@@ -1,3 +1,13 @@
+// ============================================================================
+// scripts/seed.ts — RESET MANUAL COMPLETO DEL CATÁLOGO (`npm run db:seed`)
+// ============================================================================
+// ADVERTENCIA: Este script es un reset manual explícito que restaura los 68
+// productos y 7 categorías a sus valores por defecto (`base_price` original e
+// `is_available = true`), sobrescribiendo cambios operativos hechos en `/admin`.
+// El arranque normal de la aplicación NO ejecuta este archivo; usa `_schema_meta`
+// en `lib/db/index.ts` para preservar ediciones de `/admin` entre reinicios.
+// ============================================================================
+
 import { getDb } from '../lib/db/index.ts';
 
 async function seed() {

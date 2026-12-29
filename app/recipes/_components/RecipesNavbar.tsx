@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { getRecipesNavState } from '@/lib/recipes/nav';
 
 interface RecipesNavbarProps {
   subtitle?: string;
@@ -15,11 +16,10 @@ export function RecipesNavbar({
   recipesHref = '/recipes',
 }: RecipesNavbarProps) {
   const pathname = usePathname();
-  const isBasesPage = pathname?.startsWith('/recipes/bases');
-  const isRecipesCatalog = pathname === '/recipes' || (pathname?.startsWith('/recipes/') && !isBasesPage);
+  const { isBasesPage, isPrepPage, isRecipesCatalog } = getRecipesNavState(pathname);
 
   return (
-    <nav className="border-b border-white/[0.06] bg-[#0c0c0e]/85 backdrop-blur-xl px-4 sm:px-6 py-3.5 sticky top-0 z-50">
+    <nav className="border-b border-white/[0.06] bg-[#0c0c0e]/85 backdrop-blur-xl px-4 sm:px-6 py-3.5 sticky top-0 z-50 print:hidden">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <Link
@@ -80,6 +80,17 @@ export function RecipesNavbar({
           >
             <span>🥣</span>
             <span>Salsas & Bases</span>
+          </Link>
+          <Link
+            href="/recipes/prep"
+            className={`px-3 py-2 min-h-[40px] rounded-lg font-medium flex items-center gap-1.5 shrink-0 border transition-colors ${
+              isPrepPage
+                ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                : 'border-transparent text-neutral-400 hover:text-white hover:bg-white/[0.05]'
+            }`}
+          >
+            <span>🧮</span>
+            <span>Prep-List</span>
           </Link>
         </div>
       </div>

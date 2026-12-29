@@ -5,10 +5,14 @@ import { Product } from '@/types/domain';
 import {
   AVAILABLE_EXTRAS,
   ComboItemConfig,
-  EXCLUSIONS_BY_CATEGORY,
+  ComboOption,
   ItemModifiers,
+  MAX_ITEM_NOTE_LENGTH,
+  UnavailableComboRef,
+  getExtrasForCategory,
   isMainDish,
 } from '@/lib/kiosk/cart';
+import { getExclusionsForProduct } from '@/lib/kiosk/exclusions';
 import { SwapPickerTarget } from '../_hooks/useKioskCart';
 import { ComboBundleSection } from './ComboBundleSection';
 
@@ -16,7 +20,14 @@ interface CartItemCardProps {
   product: Product;
   quantity: number;
   combos: ComboItemConfig[];
+  availableSides: ComboOption[];
+  availableDrinks: ComboOption[];
+  baseComboPrice: number;
+  isComboAvailable: boolean;
+  isUnavailable?: boolean;
+  unavailableComboRefs?: UnavailableComboRef[];
   modifiers: ItemModifiers;
+  note?: string;
   isCustomizing: boolean;
   openSwapPicker: SwapPickerTarget | null;
   onAdd: (product: Product) => void;
@@ -35,6 +46,7 @@ interface CartItemCardProps {
   onToggleCustomizing: (productId: string | null) => void;
   onToggleExclusion: (productId: string, exclusion: string) => void;
   onToggleExtra: (productId: string, extraId: string) => void;
+  onSetNote?: (productId: string, note: string) => void;
 }
 
 /** Displays a cart item row with delayed thumbnail preview, steppers, per-unit combo slots, and recipe modifier chips. */
@@ -42,7 +54,14 @@ export function CartItemCard({
   product,
   quantity,
   combos,
+  availableSides,
+  availableDrinks,
+  baseComboPrice,
+  isComboAvailable,
+  isUnavailable = false,
+  unavailableComboRefs = [],
   modifiers,
+  note = '',
   isCustomizing,
   openSwapPicker,
   onAdd,
@@ -56,13 +75,32 @@ export function CartItemCard({
   onToggleCustomizing,
   onToggleExclusion,
   onToggleExtra,
+  onSetNote,
 }: CartItemCardProps) {
   const isMain = isMainDish(product.category_id);
-  const availableExclusions =
-    EXCLUSIONS_BY_CATEGORY[product.category_id] || EXCLUSIONS_BY_CATEGORY['default'];
+  const availableExclusions = getExclusionsForProduct(product.id, product.category_id);
+  const availableExtras = getExtrasForCategory(product.category_id);
 
   return (
-    <div className="bg-[#141419] rounded-2xl p-4 border border-white/[0.06] hover:border-white/[0.12] transition-all space-y-3">
+    <div
+      className={`rounded-2xl p-4 border transition-all space-y-3 ${
+        isUnavailable
+          ? 'bg-red-950/20 border-red-500/50'
+          : 'bg-[#141419] border-white/[0.06] hover:border-white/[0.12]'
+      }`}
+    >
+      {isUnavailable && (
+        <div className="text-[11px] font-mono font-bold text-red-300 bg-red-500/15 border border-red-500/30 rounded-lg px-2.5 py-1 flex items-center justify-between">
+          <span>⚠️ Este plato se agotó (86)</span>
+          <button
+            type="button"
+            onClick={() => onDelete(product.id)}
+            className="underline text-red-200 hover:text-white"
+          >
+            Quitar plato
+          </button>
+        </div>
+      )}
       {/* Parent Item Row */}
       <div className="flex items-start gap-3">
         {/* Delayed Progressive Hover Zoom Thumbnail (700ms - 1s Delay) */}
@@ -111,28 +149,37 @@ export function CartItemCard({
             )}
           </div>
 
-          {/* Active Customization Badges */}
-          {(modifiers.without.length > 0 || modifiers.extras.length > 0) && (
-            <div className="flex flex-wrap gap-1 mt-1.5">
-              {modifiers.without.map((w) => (
-                <span
-                  key={w}
-                  className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 border border-red-500/20 line-through"
-                >
-                  {w}
-                </span>
-              ))}
-              {modifiers.extras.map((extraId) => {
-                const extra = AVAILABLE_EXTRAS.find((e) => e.id === extraId);
-                return (
-                  <span
-                    key={extraId}
-                    className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-bold"
-                  >
-                    +{extra?.name}
-                  </span>
-                );
-              })}
+          {/* Active Customization Badges & Note Preview */}
+          {(modifiers.without.length > 0 || modifiers.extras.length > 0 || note.trim().length > 0) && (
+            <div className="space-y-1 mt-1.5">
+              {(modifiers.without.length > 0 || modifiers.extras.length > 0) && (
+                <div className="flex flex-wrap gap-1">
+                  {modifiers.without.map((w) => (
+                    <span
+                      key={w}
+                      className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-red-500/10 text-red-300 border border-red-500/20 line-through"
+                    >
+                      {w}
+                    </span>
+                  ))}
+                  {modifiers.extras.map((extraId) => {
+                    const extra = AVAILABLE_EXTRAS.find((e) => e.id === extraId);
+                    return (
+                      <span
+                        key={extraId}
+                        className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 font-bold"
+                      >
+                        +{extra?.name}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {note.trim().length > 0 && (
+                <p className="text-[10px] font-mono text-amber-200/90 bg-amber-500/10 border border-amber-500/25 rounded px-2 py-0.5 line-clamp-2">
+                  📝 {note.trim()}
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -151,7 +198,8 @@ export function CartItemCard({
             </span>
             <button
               onClick={() => onAdd(product)}
-              className="w-7 h-7 rounded-lg bg-amber-500 text-black flex items-center justify-center text-xs font-bold hover:bg-amber-400 transition-all"
+              disabled={isUnavailable}
+              className="w-7 h-7 rounded-lg bg-amber-500 text-black flex items-center justify-center text-xs font-bold hover:bg-amber-400 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               +
             </button>
@@ -172,6 +220,11 @@ export function CartItemCard({
           productId={product.id}
           quantity={quantity}
           combos={combos}
+          availableSides={availableSides}
+          availableDrinks={availableDrinks}
+          baseComboPrice={baseComboPrice}
+          isComboAvailable={isComboAvailable}
+          unavailableComboRefs={unavailableComboRefs}
           openSwapPicker={openSwapPicker}
           onAddCombo={onAddCombo}
           onRemoveCombo={onRemoveCombo}
@@ -222,32 +275,59 @@ export function CartItemCard({
               </div>
             </div>
 
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 block mb-1.5">
-                ✨ Extras Opcionales:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {AVAILABLE_EXTRAS.map((extra) => {
-                  const isAdded = modifiers.extras.includes(extra.id);
-                  return (
-                    <button
-                      key={extra.id}
-                      type="button"
-                      onClick={() => onToggleExtra(product.id, extra.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border flex items-center gap-1 ${
-                        isAdded
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 font-bold'
-                          : 'bg-[#181820] text-neutral-300 border-white/[0.08] hover:border-white/[0.2]'
-                      }`}
-                    >
-                      <span>{extra.icon}</span>
-                      <span>{extra.name}</span>
-                      <span className="text-[10px] opacity-80">(+${extra.price.toFixed(2)})</span>
-                    </button>
-                  );
-                })}
+            {availableExtras.length > 0 && (
+              <div>
+                <span className="text-[10px] font-mono uppercase tracking-wider text-neutral-400 block mb-1.5">
+                  ✨ Extras Opcionales:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {availableExtras.map((extra) => {
+                    const isAdded = modifiers.extras.includes(extra.id);
+                    return (
+                      <button
+                        key={extra.id}
+                        type="button"
+                        onClick={() => onToggleExtra(product.id, extra.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-mono transition-all border flex items-center gap-1 ${
+                          isAdded
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 font-bold'
+                            : 'bg-[#181820] text-neutral-300 border-white/[0.08] hover:border-white/[0.2]'
+                        }`}
+                      >
+                        <span>{extra.icon}</span>
+                        <span>{extra.name}</span>
+                        <span className="text-[10px] opacity-80">(+${extra.price.toFixed(2)})</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
+
+            {onSetNote && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor={`note-${product.id}`}
+                    className="text-[10px] font-mono uppercase tracking-wider text-neutral-400"
+                  >
+                    📝 Nota para cocina (opcional):
+                  </label>
+                  <span className="text-[10px] font-mono text-neutral-500">
+                    {note.length}/{MAX_ITEM_NOTE_LENGTH}
+                  </span>
+                </div>
+                <textarea
+                  id={`note-${product.id}`}
+                  rows={2}
+                  maxLength={MAX_ITEM_NOTE_LENGTH}
+                  value={note}
+                  onChange={(e) => onSetNote(product.id, e.target.value)}
+                  placeholder="Ej: Bien cocida, salsas aparte, sin picante..."
+                  className="w-full rounded-lg bg-[#14141c] border border-white/[0.1] focus:border-amber-500/50 focus:outline-none px-2.5 py-1.5 text-xs text-neutral-100 placeholder-neutral-500 resize-none"
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

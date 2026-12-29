@@ -19,8 +19,11 @@ export interface Product {
   name: string;
   description?: string;
   base_price: number;
+  unit_cost?: number | null;
   image_url?: string;
   is_available: boolean;
+  avg_rating?: number | null;
+  rating_count?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -44,8 +47,10 @@ export interface OrderItemDetail {
   id: string;
   product_id: string;
   product_name: string;
+  category_id?: string;
   quantity: number;
   unit_price: number;
+  unit_cost_snapshot?: number | null;
   subtotal: number;
   status?: OrderStatus;
   modifiers?: OrderItemModifiers;
@@ -62,6 +67,9 @@ export interface OrderSummary {
   combo_discount?: number;
   total_amount: number;
   items: OrderItemDetail[];
+  served_at?: string | null;
+  rating_token?: string;
+  is_rated?: boolean;
   created_at: string;
   updated_at: string;
 }

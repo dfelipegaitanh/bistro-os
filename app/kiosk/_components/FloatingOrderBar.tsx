@@ -7,6 +7,10 @@ interface FloatingOrderBarProps {
   hasItems: boolean;
   totals: CartTotals;
   comboStats: MainComboStats;
+  baseComboPrice: number;
+  isComboAvailable: boolean;
+  hasUnavailableItems?: boolean;
+  checkoutError?: string | null;
   customerName: string;
   nameError: boolean;
   submitting: boolean;
@@ -20,6 +24,10 @@ export function FloatingOrderBar({
   hasItems,
   totals,
   comboStats,
+  baseComboPrice,
+  isComboAvailable,
+  hasUnavailableItems = false,
+  checkoutError = null,
   customerName,
   nameError,
   submitting,
@@ -35,8 +43,29 @@ export function FloatingOrderBar({
   return (
     <div className="fixed bottom-0 left-0 right-0 z-40 bg-[#0c0c0e]/95 backdrop-blur-2xl border-t border-amber-500/20 p-4 shadow-2xl">
       <div className="max-w-4xl mx-auto space-y-3">
+        {/* Inline Availability / Checkout Error Banner */}
+        {(hasUnavailableItems || checkoutError) && (
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-red-950/50 border border-red-500/40 text-red-200 text-xs">
+            <div className="flex items-center gap-2">
+              <span className="text-base flex-shrink-0">⚠️</span>
+              <span>
+                {hasUnavailableItems
+                  ? 'Algunos productos o componentes de combo de tu carrito se agotaron. Revisa el pedido para continuar.'
+                  : checkoutError}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenDrawer}
+              className="px-3 py-1 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/40 text-red-100 font-semibold text-[11px] whitespace-nowrap transition-colors"
+            >
+              Revisar carrito
+            </button>
+          </div>
+        )}
+
         {/* Dynamic Multi-Combo Progress Banner */}
-        {totalMains > 0 && (
+        {totalMains > 0 && (isComboAvailable || activeCombosCount > 0) && (
           <div
             className={`flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-2.5 rounded-2xl border transition-all ${
               mainsWithoutComboCount === 0
@@ -64,7 +93,7 @@ export function FloatingOrderBar({
                   >
                     {activeCombosCount > 0
                       ? `-$${totalComboDiscount.toFixed(2)} CAD Ahorro Total`
-                      : 'Solo +$7.50 CAD por plato'}
+                      : `Solo +$${baseComboPrice.toFixed(2)} CAD por plato`}
                   </span>
                 </div>
                 <p className="text-[11px] text-neutral-400">
@@ -141,8 +170,8 @@ export function FloatingOrderBar({
             </div>
             <button
               onClick={onConfirmOrder}
-              disabled={submitting}
-              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-bold text-sm tracking-wide shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50 flex items-center justify-center gap-2 whitespace-nowrap"
+              disabled={submitting || hasUnavailableItems}
+              className="w-full sm:w-auto px-7 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-bold text-sm tracking-wide shadow-xl shadow-amber-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
             >
               {submitting ? (
                 <span>Generando Ticket...</span>

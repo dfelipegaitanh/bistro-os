@@ -1,9 +1,18 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { CategoryWithProducts, OrderSummary } from '@/types/domain';
-import { buildOrderItemsPayload } from '@/lib/kiosk/cart';
+import {
+  buildComboOptions,
+  buildOrderItemsPayload,
+  buildProductsById,
+} from '@/lib/kiosk/cart';
+import {
+  DEFAULT_SSE_RECONNECT_MS,
+  createRealtimeSubscription,
+} from '@/lib/utils/realtimeClient';
+import { shouldShowRatingBadge } from '@/lib/ratings/ratings';
 import { useKioskCart } from './_hooks/useKioskCart';
 import { ProductCard } from './_components/ProductCard';
 import { FloatingOrderBar } from './_components/FloatingOrderBar';
@@ -20,13 +29,29 @@ export default function KioskPage() {
   const [countdown, setCountdown] = useState<number>(6);
   const [customerName, setCustomerName] = useState<string>('');
   const [nameError, setNameError] = useState(false);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
+  const [menuLoaded, setMenuLoaded] = useState(false);
+  const [sseReconnecting, setSseReconnecting] = useState(false);
+
+  const productsById = useMemo(() => buildProductsById(categories), [categories]);
+  const comboOptions = useMemo(() => buildComboOptions(categories), [categories]);
 
   const {
     cart,
     itemModifiers,
+    itemNotes,
     combosByProduct,
+    hasHydratedStorage,
+    getOrCreateIdempotencyKey,
+    markOrderSubmitError,
+    reconcileWithCatalog,
+    unavailableProductIds,
+    unavailableComboRefs,
+    hasUnavailableItems,
+    priceChangedProductIds,
+    dismissPriceChangeNotice,
     customizingProductId,
     setCustomizingProductId,
     openSwapPicker,
@@ -41,9 +66,10 @@ export default function KioskPage() {
     updateComboSlotField,
     toggleExclusion,
     toggleExtra,
+    setItemNote,
     comboStats,
     totals,
-  } = useKioskCart();
+  } = useKioskCart({ productsById, comboOptions });
 
   const loadMenu = useCallback(async (isInitial = false) => {
     try {
@@ -52,7 +78,9 @@ export default function KioskPage() {
       const data = await res.json();
       if (data.success && Array.isArray(data.categories)) {
         setCategories(data.categories);
+        setMenuLoaded(true);
         setActiveCategoryId((prev) => {
+          if (prev === '__top_rated__') return prev;
           const exists = data.categories.some((c: CategoryWithProducts) => c.id === prev);
           return exists ? prev : data.categories[0]?.id || 'burgers';
         });
@@ -65,19 +93,35 @@ export default function KioskPage() {
   }, []);
 
   useEffect(() => {
+    if (!menuLoaded || !hasHydratedStorage) return;
+    reconcileWithCatalog(productsById, comboOptions);
+  }, [menuLoaded, hasHydratedStorage, productsById, comboOptions, reconcileWithCatalog]);
+
+  useEffect(() => {
     loadMenu(true);
 
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource('/api/realtime');
-      es.addEventListener('CATALOG_UPDATED', () => {
-        loadMenu(false);
-      });
-    } catch (e) {
-      console.warn('SSE connection error in kiosk:', e);
-    }
+    const subscription = createRealtimeSubscription({
+      url: '/api/realtime',
+      reconnectDelayMs: DEFAULT_SSE_RECONNECT_MS,
+      listeners: {
+        CATALOG_UPDATED: () => {
+          loadMenu(false);
+        },
+        RATING_SUBMITTED: () => {
+          loadMenu(false);
+        },
+      },
+      onOpen: ({ isReconnect }) => {
+        setSseReconnecting(false);
+        if (isReconnect) {
+          loadMenu(false);
+        }
+      },
+      onError: () => {
+        setSseReconnecting(true);
+      },
+    });
 
-    const pollInterval = setInterval(() => loadMenu(false), 3000);
     const onFocus = () => loadMenu(false);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
@@ -89,8 +133,7 @@ export default function KioskPage() {
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
-      if (es) es.close();
-      clearInterval(pollInterval);
+      subscription.close();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
@@ -101,6 +144,7 @@ export default function KioskPage() {
     clearAll();
     setCustomerName('');
     setNameError(false);
+    setCheckoutError(null);
     setIsCartDrawerOpen(false);
   }, [clearAll]);
 
@@ -140,6 +184,7 @@ export default function KioskPage() {
 
   const handleClearCart = useCallback(() => {
     clearAll();
+    setCheckoutError(null);
     setIsCartDrawerOpen(false);
   }, [clearAll]);
 
@@ -159,16 +204,25 @@ export default function KioskPage() {
   const handleConfirmOrder = async () => {
     if (cart.size === 0 || submitting) return;
 
+    if (hasUnavailableItems) {
+      setCheckoutError(
+        'Hay productos o componentes de combo agotados en tu pedido. Revisa el carrito para continuar.'
+      );
+      setIsCartDrawerOpen(true);
+      return;
+    }
+
     const trimmedName = customerName.trim();
     if (!trimmedName) {
       setNameError(true);
       return;
     }
     setNameError(false);
+    setCheckoutError(null);
 
     setSubmitting(true);
-    const idempotencyKey = crypto.randomUUID();
-    const itemsPayload = buildOrderItemsPayload(cart, combosByProduct, itemModifiers);
+    const idempotencyKey = getOrCreateIdempotencyKey();
+    const itemsPayload = buildOrderItemsPayload(cart, combosByProduct, itemModifiers, itemNotes);
 
     try {
       const res = await fetch('/api/orders', {
@@ -181,22 +235,46 @@ export default function KioskPage() {
         }),
       });
 
-      const json = await res.json();
-      if (json.success && json.order) {
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.order) {
         setConfirmedOrder(json.order);
         setIsCartDrawerOpen(false);
+        setCheckoutError(null);
       } else {
-        alert(`Error al procesar la orden: ${json.error || 'Intenta de nuevo'}`);
+        markOrderSubmitError(res.status);
+        setCheckoutError(
+          json?.error || 'No se pudo procesar tu pedido. Revisa los productos e intenta de nuevo.'
+        );
+        if (res.status === 400) {
+          setIsCartDrawerOpen(true);
+          loadMenu(false);
+        }
       }
     } catch (err) {
       console.error(err);
-      alert('Error de conexión con el kiosko');
+      markOrderSubmitError(null);
+      setCheckoutError(
+        'Error de conexión con el kiosko. Reintenta "Confirmar Pedido" sin riesgo de duplicar tu orden.'
+      );
     } finally {
       setSubmitting(false);
     }
   };
 
   const activeCategory = categories.find((c) => c.id === activeCategoryId);
+  const topRatedProducts = useMemo(() => {
+    return Array.from(productsById.values())
+      .filter((p) => p.is_available && shouldShowRatingBadge(p.avg_rating, p.rating_count))
+      .sort((a, b) => {
+        const diff = Number(b.avg_rating ?? 0) - Number(a.avg_rating ?? 0);
+        if (Math.abs(diff) > 0.001) return diff;
+        return Number(b.rating_count ?? 0) - Number(a.rating_count ?? 0);
+      });
+  }, [productsById]);
+  const displayedProducts =
+    activeCategoryId === '__top_rated__'
+      ? topRatedProducts
+      : activeCategory?.products || [];
 
   return (
     <div className="min-h-screen bg-[#09090b] text-neutral-100 flex flex-col font-sans select-none selection:bg-amber-500/20">
@@ -215,12 +293,23 @@ export default function KioskPage() {
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20 font-medium">
                 Pide Aquí
               </span>
+              {sseReconnecting && (
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-red-500/10 text-red-300 border border-red-500/30 font-medium animate-pulse">
+                  Reconectando...
+                </span>
+              )}
             </div>
             <p className="text-xs text-neutral-400">Toca los platos para añadirlos • Precios en CAD</p>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/recipes"
+            className="text-xs font-mono text-neutral-400 hover:text-emerald-300 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] transition-all"
+          >
+            📖 Recetas
+          </Link>
           <Link
             href="/kitchen"
             className="text-xs font-mono text-neutral-400 hover:text-amber-300 px-3 py-1.5 rounded-lg bg-white/[0.03] border border-white/[0.06] transition-all"
@@ -233,6 +322,28 @@ export default function KioskPage() {
       {/* Main Kiosk Layout */}
       <div className="flex-1 flex flex-col max-w-6xl w-full mx-auto px-4 py-4 pb-36">
         <nav className="flex items-center gap-2 overflow-x-auto pb-3 border-b border-white/[0.06] no-scrollbar">
+          {topRatedProducts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveCategoryId('__top_rated__')}
+              className={`px-5 py-3 rounded-2xl text-xs md:text-sm font-semibold tracking-wide transition-all whitespace-nowrap flex items-center gap-2 ${
+                activeCategoryId === '__top_rated__'
+                  ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/20 scale-[1.02]'
+                  : 'bg-[#141418] text-amber-300 hover:bg-[#1a1a20] hover:text-amber-200 border border-amber-500/30'
+              }`}
+            >
+              <span>⭐ Mejor calificados</span>
+              <span
+                className={`text-[11px] font-mono px-1.5 py-0.5 rounded-full ${
+                  activeCategoryId === '__top_rated__'
+                    ? 'bg-black/20 text-black'
+                    : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {topRatedProducts.length}
+              </span>
+            </button>
+          )}
           {categories.map((cat) => (
             <button
               key={cat.id}
@@ -262,7 +373,7 @@ export default function KioskPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {activeCategory?.products.map((prod) => (
+              {displayedProducts.map((prod) => (
                 <ProductCard
                   key={prod.id}
                   product={prod}
@@ -284,6 +395,10 @@ export default function KioskPage() {
         hasItems={cart.size > 0}
         totals={totals}
         comboStats={comboStats}
+        baseComboPrice={comboOptions.baseComboPrice}
+        isComboAvailable={comboOptions.isComboAvailable}
+        hasUnavailableItems={hasUnavailableItems}
+        checkoutError={checkoutError}
         customerName={customerName}
         nameError={nameError}
         submitting={submitting}
@@ -296,7 +411,19 @@ export default function KioskPage() {
         isOpen={isCartDrawerOpen}
         cart={cart}
         combosByProduct={combosByProduct}
+        availableSides={comboOptions.sides}
+        availableDrinks={comboOptions.drinks}
+        baseComboPrice={comboOptions.baseComboPrice}
+        isComboAvailable={comboOptions.isComboAvailable}
+        unavailableProductIds={unavailableProductIds}
+        unavailableComboRefs={unavailableComboRefs}
+        hasUnavailableItems={hasUnavailableItems}
+        priceChangedCount={priceChangedProductIds.length}
+        checkoutError={checkoutError}
+        onDismissError={() => setCheckoutError(null)}
+        onDismissPriceNotice={dismissPriceChangeNotice}
         itemModifiers={itemModifiers}
+        itemNotes={itemNotes}
         customizingProductId={customizingProductId}
         openSwapPicker={openSwapPicker}
         totals={totals}
@@ -319,6 +446,7 @@ export default function KioskPage() {
         onToggleCustomizing={setCustomizingProductId}
         onToggleExclusion={toggleExclusion}
         onToggleExtra={toggleExtra}
+        onSetNote={setItemNote}
       />
 
       <OrderConfirmedModal

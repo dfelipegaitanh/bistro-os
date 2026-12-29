@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ALL_RECIPES } from '@/lib/recipes';
+import { ALL_RECIPES, RECIPE_CATEGORIES } from '@/lib/recipes';
 
 export default function HomePage() {
   const [sseConnected, setSseConnected] = useState<boolean | null>(null);
@@ -82,7 +82,7 @@ export default function HomePage() {
 
       {/* Core Stations Grid */}
       <section className="max-w-6xl mx-auto w-full px-6 py-6 space-y-8 flex-1">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {/* Kiosk Card */}
           <Link
             href="/kiosk"
@@ -102,7 +102,7 @@ export default function HomePage() {
                   Kiosko de Autoservicio (/kiosk)
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
-                  Catálogo táctil con las 6 categorías: Hamburguesas criollas, perros calientes, salchipapas, acompañamientos y bebidas en CAD. Tap directo para añadir y generación instantánea de ticket de turno.
+                  Catálogo táctil con las {RECIPE_CATEGORIES.length} categorías: Hamburguesas criollas, perros calientes, salchipapas, pizzas carnívoras, acompañamientos, bebidas y postres en CAD. Tap directo para añadir y generación instantánea de ticket de turno.
                 </p>
               </div>
             </div>
@@ -175,6 +175,102 @@ export default function HomePage() {
               <span className="text-neutral-500 font-mono">{ALL_RECIPES.length} Platos Paso a Paso</span>
               <span className="text-emerald-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Manual →
+              </span>
+            </div>
+          </Link>
+
+          {/* Public Turn Board Card */}
+          <Link
+            href="/board"
+            className="group relative p-8 rounded-2xl bg-gradient-to-b from-sky-500/[0.08] to-transparent border border-sky-500/20 hover:border-sky-400/50 transition-all duration-300 flex flex-col justify-between shadow-2xl overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 w-40 h-40 bg-sky-500/10 rounded-full blur-2xl group-hover:bg-sky-500/20 transition-colors pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-sky-500/10 border border-sky-500/20 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform duration-300">
+                📺
+              </div>
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-sky-400 font-semibold">
+                  TV de Mostrador
+                </span>
+                <h2 className="text-2xl font-serif font-medium text-white group-hover:text-sky-200 transition-colors">
+                  Pantalla de Turnos (/board)
+                </h2>
+                <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
+                  Tablero público de alto contraste legible a 4–5 metros: columnas Preparando y ¡Listo para recoger! sincronizadas por SSE sin precios ni controles.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
+              <span className="text-neutral-500 font-mono">Vista Pública TV</span>
+              <span className="text-sky-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                Abrir Turnos →
+              </span>
+            </div>
+          </Link>
+
+          {/* Admin Operational Panel Card */}
+          <Link
+            href="/admin"
+            className="group relative p-8 rounded-2xl bg-gradient-to-b from-rose-500/[0.08] to-transparent border border-rose-500/20 hover:border-rose-400/50 transition-all duration-300 flex flex-col justify-between shadow-2xl overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 w-40 h-40 bg-rose-500/10 rounded-full blur-2xl group-hover:bg-rose-500/20 transition-colors pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform duration-300">
+                ⚙️
+              </div>
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-rose-400 font-semibold">
+                  Operación en Vivo
+                </span>
+                <h2 className="text-2xl font-serif font-medium text-white group-hover:text-rose-200 transition-colors">
+                  Panel Admin (/admin)
+                </h2>
+                <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
+                  Control 86 / Agotado con un toque, ajuste de precios en CAD propagado en vivo al kiosko por SSE y KPIs diarios en horario local.
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
+              <span className="text-neutral-500 font-mono">86, Precios y KPIs</span>
+              <span className="text-rose-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                Abrir Admin →
+              </span>
+            </div>
+          </Link>
+
+          {/* Finance & Profitability Card */}
+          <Link
+            href="/finance"
+            className="group relative p-8 rounded-2xl bg-gradient-to-b from-teal-500/[0.08] to-transparent border border-teal-500/20 hover:border-teal-400/50 transition-all duration-300 flex flex-col justify-between shadow-2xl overflow-hidden"
+          >
+            <div className="absolute top-0 right-0 w-40 h-40 bg-teal-500/10 rounded-full blur-2xl group-hover:bg-teal-500/20 transition-colors pointer-events-none" />
+
+            <div className="space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-teal-500/10 border border-teal-500/20 flex items-center justify-center text-3xl group-hover:scale-105 transition-transform duration-300">
+                💰
+              </div>
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono uppercase tracking-widest text-teal-400 font-semibold">
+                  Contabilidad Real
+                </span>
+                <h2 className="text-2xl font-serif font-medium text-white group-hover:text-teal-200 transition-colors">
+                  Finanzas & Margen (/finance)
+                </h2>
+                <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
+                  COGS histórico congelado, ganancia bruta real, gastos operativos, matriz BCG cruzada con ★, curva horaria, CSV y simulador ¿Y si...?
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
+              <span className="text-neutral-500 font-mono">Rentabilidad & BCG</span>
+              <span className="text-teal-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
+                Abrir Finanzas →
               </span>
             </div>
           </Link>

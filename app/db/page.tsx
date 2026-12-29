@@ -132,7 +132,7 @@ export default function DbExplorerPage() {
               </button>
               <button
                 onClick={() => {
-                  setCustomSql("SELECT id, order_number, table_id, status, total_amount, created_at FROM orders ORDER BY created_at DESC;");
+                  setCustomSql("SELECT id, order_number, customer_name, status, combo_discount, total_amount, created_at FROM orders ORDER BY created_at DESC;");
                 }}
                 className="text-[11px] text-left text-neutral-400 hover:text-amber-300 block w-full truncate py-1 font-mono"
               >
