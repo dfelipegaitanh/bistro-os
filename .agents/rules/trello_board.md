@@ -12,6 +12,7 @@ Cuando en este repositorio se pida leer, crear, actualizar o mover tarjetas, lis
 ## Listas base
 | Lista | List ARI |
 | --- | --- |
+| `Seguridad (Auditoría)` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b3312e3267dc9bd75d62c74` |
 | `Por hacer` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fcbe4d4c7c86721716b` |
 | `En progreso` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fccc8827b8d48d48697` |
 | `En revisión` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fccd9991e40d318d78a` |
