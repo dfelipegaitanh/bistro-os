@@ -1,5 +1,7 @@
 # Bistro OS — Self-Ordering Kiosk, Real-Time KDS & Recipe Manual
 
+![Bistro OS — Self-Ordering Kiosk, Real-Time KDS & Recipe Manual](docs/assets/bistro-os-banner.svg)
+
 A full-stack fast-casual Colombian street-food platform built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS**, and **PostgreSQL** (embedded WASM via `@electric-sql/pglite` locally, or standard `pg` pool via `DATABASE_URL`). All prices are in **CAD**.
 
 ## Core Modules
