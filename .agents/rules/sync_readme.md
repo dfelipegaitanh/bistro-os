@@ -8,7 +8,7 @@ Cada vez que se realice un cambio significativo en el código o en la estructura
 - Cambia el esquema de base de datos (`lib/db/schema.sql`), `CURRENT_SCHEMA_VERSION`, `lib/db/seed.sql` o los conteos de categorías, platos, bases o assets (`public/images/`).
 - Cambian reglas de negocio clave (ej. combos, modificadores, restricciones dietarias o umbrales de `<TicketTimer />`).
 - Se agregan o cambian scripts en `package.json`, dependencias clave o comandos de arranque/testing.
-- Se agregan, modifican o eliminan roles/reglas en `.agents/`.
+- Se agregan, modifican o eliminan roles o reglas de **arquitectura o dominio** en `.agents/` (no reglas internas de tooling/flujo como git, Trello o diagramas).
 
 ## Cuándo NO tocar `README.md`
 - Ajustes cosméticos de CSS, copy menor o typos.
