@@ -1,5 +1,5 @@
 -- ============================================================================
--- RESTAURANT FAST-CASUAL POS & KDS — POSTGRESQL 16 SCHEMA
+-- BISTRO OS FAST-CASUAL POS & KDS — POSTGRESQL 16 SCHEMA
 -- File: lib/db/schema.sql
 -- ============================================================================
 
