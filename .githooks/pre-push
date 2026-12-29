@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+# Local guardrail: block direct pushes to refs/heads/main.
+# Note: this is client-side only; true server-side enforcement requires GitHub
+# Branch Protection / Rulesets (GitHub Pro for private repos, or a public repo).
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    echo "ERROR: Direct push to 'main' is blocked by .githooks/pre-push." >&2
+    echo "Push your changes to 'dev' (or a feature branch) and open a Pull Request into 'main'." >&2
+    exit 1
+  fi
+done
+
+exit 0
