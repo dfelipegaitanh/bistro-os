@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 290" width="100%" style="max-width:1080px;height:auto;display:block;" role="img" aria-label="Bloque 2: KDS Pro — Audio, Wake Lock, Ciclo de vida, Estaciones y Recetas">
+  <title>Bloque 2: KDS Pro — Audio, Wake Lock, Ciclo de vida, Estaciones y Recetas</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a3a3a3" />
+    </marker>
+    <style>
+      .node-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; fill: #f5f5f5; }
+      .node-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 400; fill: #a3a3a3; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #b8b8b8; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="1079" height="289" rx="14" fill="#141414" stroke="#262626" stroke-width="1" />
+  <path d="M 224 100 L 284 100" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 490 100 L 550 100" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 754 100 L 814 100" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 933 128 L 933 196" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <g>
+    <rect x="218" y="25" width="72" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="254" y="40" text-anchor="middle" class="edge-label">SSE order</text>
+  </g>
+  <g>
+    <rect x="491" y="25" width="58" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="520" y="40" text-anchor="middle" class="edge-label">en vivo</text>
+  </g>
+  <g>
+    <rect x="755" y="25" width="58" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="784" y="40" text-anchor="middle" class="edge-label">énfasis</text>
+  </g>
+  <g>
+    <rect x="860" y="151" width="146" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="933" y="166" text-anchor="middle" class="edge-label">GET /api/recipes/[id]</text>
+  </g>
+  <g>
+    <rect x="28" y="72" width="196" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="126" y="96" text-anchor="middle" class="node-title">2.1 Audio + Wake Lock</text>
+    <text x="126" y="112" text-anchor="middle" class="node-sub">kdsControls + SSE</text>
+  </g>
+  <g>
+    <rect x="284" y="72" width="206" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="387" y="96" text-anchor="middle" class="node-title">2.3 Ciclo + Historial</text>
+    <text x="387" y="112" text-anchor="middle" class="node-sub">orderLifecycle + Undo</text>
+  </g>
+  <g>
+    <rect x="550" y="72" width="204" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="652" y="96" text-anchor="middle" class="node-title">2.4 Filtro Estaciones</text>
+    <text x="652" y="112" text-anchor="middle" class="node-sub">stations.ts + category_id</text>
+  </g>
+  <g>
+    <rect x="814" y="72" width="238" height="56" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="933" y="96" text-anchor="middle" class="node-title">2.2 Ticket + Receta</text>
+    <text x="933" y="112" text-anchor="middle" class="node-sub">OrderTicketCard + Drawer</text>
+  </g>
+  <g>
+    <rect x="814" y="196" width="238" height="56" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="933" y="220" text-anchor="middle" class="node-title">/recipes/[id] &amp; bases</text>
+    <text x="933" y="236" text-anchor="middle" class="node-sub">consulta sin cortar SSE</text>
+  </g>
+</svg>

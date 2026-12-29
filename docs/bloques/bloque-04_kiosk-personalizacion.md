@@ -20,19 +20,7 @@ El Bloque 4 convierte el carrito de `/kiosk` en un punto de venta real donde el 
 
 ## 2. Cómo se conectan los 4 subpuntos entre sí
 
-```mermaid
-flowchart TD
-    UI["CartItemCard (/kiosk)"] -->|"4.3 getExclusionsForProduct()"| EX["Exclusiones reales\n(68 platos, 0 cebolla/piña en pizzas)"]
-    UI -->|"4.4 getExtrasForCategory()"| EXT["Extras por categoría\n(Criollos vs Pizzas; ocultos en bebidas)"]
-    UI -->|"4.2 setItemNote (<=240 chars)"| NOT["Notas por ítem\n(itemNotes + preview ámbar)"]
-    EX --> ST["4.1 cartStorage.ts\n(bistro-kiosk-cart:v1)"]
-    EXT --> ST
-    NOT --> ST
-    ST -->|"Reload -> hydrate -> reconcileWithCatalog()"| PAY["buildOrderItemsPayload()"]
-    PAY -->|"POST /api/orders"| SRV["4.4 Server Validation\n(validateExtrasForCategory + normalizeNotes)"]
-    SRV --> MOD["4.2 OrderConfirmedModal\n(muestra without + extras + notes)"]
-    SRV --> KDS["/kitchen + RecipeQuickDrawer\n(tacha exclusiones y resalta notes)"]
-```
+![Mapa de flujo — Bloque 4: Persistencia y personalización en /kiosk](./assets/bloque-04-flow.svg)
 
 - **4.3 y 4.4 definen qué puede elegir el cliente** dentro de `"⚙️ Personalizar ingredientes"` sin ofrecer opciones imposibles ni absurdas.
 - **4.2 añade el canal de texto libre (`notes`)** en la misma tarjeta y cierra el hueco de visualización en `OrderConfirmedModal.tsx`.

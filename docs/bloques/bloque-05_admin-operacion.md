@@ -19,14 +19,7 @@ El Bloque 5 entrega un **panel operativo de turno en tiempo real (`/admin`)** pa
 
 ## 2. Cómo se conectan los 3 subpuntos entre sí (y con `/kiosk`)
 
-```mermaid
-flowchart LR
-    S51["5.1 Schema v6 + timeRange.ts\n(_schema_meta, orders.served_at,\nrango America/Bogota)"] --> S52["5.2 APIs /api/admin/*\n(products, PATCH [id], metrics)"]
-    S52 --> S53["5.3 UI /admin\n(AdminMetricsGrid + AdminCatalogPanel)"]
-    S53 -->|"PATCH is_available / base_price"| S52
-    S52 -->|"CATALOG_UPDATED (SSE)"| K["/kiosk en vivo\n(GET /api/menu -> buildComboOptions\n+ reconcileWithCatalog)"]
-    K -->|"POST /api/orders -> ORDER_CREATED\n/kitchen -> ORDER_STATUS_CHANGED"| S53
-```
+![Mapa de flujo — Bloque 5: Panel /admin y operación en vivo](./assets/bloque-05-flow.svg)
 
 - **5.1 asegura la durabilidad y el calendario correcto:** sin `_schema_meta`, cualquier reinicio de `npm run dev` borraría los cambios de `/admin`; sin `served_at` y `getDayUtcRange(..., 'America/Bogota')`, los KPIs nocturnos y el tiempo de despacho serían inexactos.
 - **5.2 expone el contrato transaccional y en vivo:** recibe mutaciones validadas desde `/admin`, las guarda en PostgreSQL y emite `CATALOG_UPDATED` para que `/kiosk` retire agotados y actualice precios/combos al instante (conectando directo con los Bloques 1 y 4).

@@ -19,11 +19,7 @@ El Bloque 6 entrega dos pilares operativos de cierre: una **calculadora de produ
 
 ## 2. Cómo se conectan los 3 subpuntos entre sí (y con los Bloques 1–5)
 
-```mermaid
-flowchart LR
-    S61["6.1 lib/recipes/prepCalculator.ts\n(unidades, Al gusto, bases,\nformatPrepListForClipboard)"] --> S62["6.2 /recipes/prep + nav.ts\n(presets, 3 paneles, copiar,\nprint:, RecipesNavbar exclusivo)"]
-    B15["Bloques 1–5\n(/api/orders, /api/menu,\n/api/admin/*, SSE, v6)"] --> S63["6.3 Suite integración HTTP\n(memory://, :3005, .next-integration,\n7 escenarios + SAFETY ABORT)"]
-```
+![Mapa de flujo — Bloque 6: Calculadora /recipes/prep y tests de integración](./assets/bloque-06-flow.svg)
 
 - **6.1 → 6.2:** la lógica matemática vive aislada en [`lib/recipes/prepCalculator.ts`](../../lib/recipes/prepCalculator.ts) (testeable 100% en frío), y la página `/recipes/prep` se limita a orquestar presets, filtros, renderizado de los 3 paneles, copia al portapapeles e impresión.
 - **6.3 verifica los Bloques 1–5 de punta a punta:** comprueba por HTTP real contra PGlite en memoria la idempotencia 5×, precios server-side, validaciones de combos/extras, `notes` a 240 chars, transiciones de cocina (`PENDING -> IN_PREP -> READY -> SERVED`, `Undo`, `CANCELLED` terminal), el bloqueo `"86"` de `/admin` y los KPIs `America/Bogota` sin doble conteo de `combo_discount`.

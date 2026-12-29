@@ -19,13 +19,7 @@ Este bloque recorre la evolución del Kiosko desde un catálogo simple hasta una
 
 ## 2. Cómo se conectan los commits entre sí
 
-```mermaid
-flowchart LR
-    NAME["d9dce98\ncustomer_name obligatorio"] --> LIVE["65dd419\nCATALOG_UPDATED +\nupsell 1-tap"]
-    LIVE --> DRAWER["a6c5f11\nOrder Drawer +\ndescuento $1.50 CAD"]
-    DRAWER --> SLOTS["eb58e9b\nSlots por unidad +\nsalchipapas + replicación"]
-    SLOTS --> MODULAR["129ce13\nRefactor modular:\ncart.ts + useKioskCart + 6 UI"]
-```
+![Mapa de flujo — Hist-02: Evolución modular del Kiosko y combos](./assets/hist-02-flow.svg)
 
 - Cada iteración agregó capacidad funcional en `app/kiosko/page.tsx` hasta volver evidente la necesidad de separar dominio puro (`cart.ts`), estado (`useKioskCart`) y presentación (`_components/*`) en `129ce13`.
 - Esa separación en [`lib/kiosk/cart.ts`](../../lib/kiosk/cart.ts) fue exactamente la que permitió luego agregar pruebas unitarias puras y persistencia de `modifiers`/`combo_children` en `ba25584` e `innovations`.

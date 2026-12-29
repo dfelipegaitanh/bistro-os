@@ -18,11 +18,7 @@ Este bloque histórico resume cómo Bistro OS encontró su arquitectura definiti
 
 ## 2. Cómo se conectan los commits entre sí
 
-```mermaid
-flowchart LR
-    DB["fa6f342\nExplorador /db +\n/api/db/query"] -->|"Base observable en PGlite"| PIVOT["026038d\nPivote Fast-Casual\n(4 tablas + SSE + Kiosk/KDS)"]
-    PIVOT -->|"orders & order_items\ncon idempotency_key"| PERSIST["ba25584\nSchema v2: modifiers JSONB,\ncombo_parent_id + TicketTimer"]
-```
+![Mapa de flujo — Hist-01: Arquitectura base, /db, pivote y Schema v2](./assets/hist-01-flow.svg)
 
 - `fa6f342` habilitó la auditoría directa de datos en `/db` desde el primer día.
 - `026038d` definió el contrato mínimo de órdenes (`createOrderAtomic`, `eventHub` SSE y KDS) sobre el que todo el sistema siguió creciendo.

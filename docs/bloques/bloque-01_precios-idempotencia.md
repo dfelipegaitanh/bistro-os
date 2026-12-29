@@ -23,14 +23,7 @@ El objetivo del Bloque 1 fue blindar los cimientos del flujo de compra en `/kios
 
 Los subpuntos forman una cadena directa donde cada pieza habilita a la siguiente (y prepara el terreno para el Bloque 5 `/admin`):
 
-```mermaid
-flowchart LR
-    S13["1.3 SSE Auto-Reconnecting\n(realtimeClient.ts)"] -->|"CATALOG_UPDATED /\nreconnect / focus"| API["GET /api/menu"]
-    API --> S11["1.1 Precios desde BD\n(buildProductsById +\nbuildComboOptions)"]
-    S11 --> S12["1.2 Reconciliación + Idempotencia\n(reconcileCartWithCatalog +\nIdempotencySessionState)"]
-    S12 -->|"POST /api/orders\n(mismo UUID en reintento)"| DB["lib/db/queries.ts\n(validateComboChildren)"]
-    S14["1.4 Higiene Base\n(home, /db SQL, header /kiosk)"] -.->|"Contratos consistentes\ncon schema.sql y seed.sql"| DB
-```
+![Mapa de flujo — Bloque 1: Precios desde BD, idempotencia, SSE e higiene base](./assets/bloque-01-flow.svg)
 
 - **1.3 alimenta en vivo a 1.1:** cuando ocurre un cambio de catálogo (`CATALOG_UPDATED`) o vuelve la conexión Wi-Fi (`onOpen({ isReconnect: true })`), `/kiosk` vuelve a llamar `GET /api/menu` sin hacer polling cada 3 s.
 - **1.1 alimenta a 1.2:** `buildProductsById()` y `buildComboOptions()` recalculan los precios vigentes, `baseComboPrice`, los deltas (`limonada-panela` y `soda-lulo` = `$5.50` / `+$2.00`) e `isComboAvailable`.

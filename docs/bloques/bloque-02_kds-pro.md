@@ -22,13 +22,7 @@ El Bloque 2 transforma `/kitchen` de un tablero Kanban básico a una **estación
 
 Los 4 subpuntos construyen de forma progresiva una arquitectura modular en `lib/kitchen/*` (lógica 100% pura testeable en Node) y `app/kitchen/_components/*` (UI desacoplada):
 
-```mermaid
-flowchart LR
-    S21["2.1 Audio + Wake Lock + SSE\n(kdsControls.ts + realtimeClient.ts)"] -->|"ORDER_CREATED /\nORDER_STATUS_CHANGED (order?)"| S23["2.3 Ciclo de Vida + Historial\n(orderLifecycle.ts + OrderHistoryDrawer)"]
-    S23 -->|"Lista activa sincronizada\ny reabrible en vivo"| S24["2.4 Filtro por Estación\n(stations.ts + category_id)"]
-    S24 -->|"Tickets filtrados con\nénfasis por estación"| S22["2.2 OrderTicketCard +\nRecipeQuickDrawer\n(recipeDrawer.ts)"]
-    S22 -->|"GET /api/recipes/[id]\n(sin cortar SSE)"| REC["Manual de Recetas\n(/recipes/[id] y /recipes/bases)"]
-```
+![Mapa de flujo — Bloque 2: KDS Pro](./assets/bloque-02-flow.svg)
 
 - **2.1 sostiene la sesión del turno:** mantiene vivo el flujo de `/api/realtime` con resincronización tras caídas, desbloquea el audio en el primer gesto y evita que la pantalla se apague.
 - **2.3 gobierna el estado de cada ticket sobre ese canal SSE:** `applyOrderCreatedEvent` y `applyOrderStatusChangedEvent` procesan avances, cancelaciones, deshacer y reaperturas (`SERVED → READY`) en tiempo real gracias a `payload.order`, y alimentan el drawer de Historial.

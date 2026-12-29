@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 250" width="100%" style="max-width:1080px;height:auto;display:block;" role="img" aria-label="Hist-02: Evolución del Kiosko — Validación, Combos por Unidad y Refactor Modular">
+  <title>Hist-02: Evolución del Kiosko — Validación, Combos por Unidad y Refactor Modular</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a3a3a3" />
+    </marker>
+    <style>
+      .node-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; fill: #f5f5f5; }
+      .node-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 400; fill: #a3a3a3; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #b8b8b8; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="1079" height="249" rx="14" fill="#141414" stroke="#262626" stroke-width="1" />
+  <path d="M 196 110 L 236 110" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 410 110 L 450 110" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 624 110 L 664 110" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 838 110 L 878 110" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+
+  <g>
+    <rect x="28" y="80" width="168" height="60" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="112" y="106" text-anchor="middle" class="node-title">d9dce98</text>
+    <text x="112" y="122" text-anchor="middle" class="node-sub">customer_name req.</text>
+  </g>
+  <g>
+    <rect x="236" y="80" width="174" height="60" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="323" y="106" text-anchor="middle" class="node-title">65dd419</text>
+    <text x="323" y="122" text-anchor="middle" class="node-sub">CATALOG_UPDATED</text>
+  </g>
+  <g>
+    <rect x="450" y="80" width="174" height="60" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="537" y="106" text-anchor="middle" class="node-title">a6c5f11</text>
+    <text x="537" y="122" text-anchor="middle" class="node-sub">Order Drawer $1.50</text>
+  </g>
+  <g>
+    <rect x="664" y="80" width="174" height="60" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="751" y="106" text-anchor="middle" class="node-title">eb58e9b</text>
+    <text x="751" y="122" text-anchor="middle" class="node-sub">Slots + salchipapas</text>
+  </g>
+  <g>
+    <rect x="878" y="80" width="174" height="60" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="965" y="106" text-anchor="middle" class="node-title">129ce13</text>
+    <text x="965" y="122" text-anchor="middle" class="node-sub">cart.ts + 6 UI</text>
+  </g>
+</svg>

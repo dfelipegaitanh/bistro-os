@@ -20,14 +20,7 @@ El Bloque 3 cierra el ciclo completo de experiencia del comensal (`Kiosko /kiosk
 
 ## 2. Cómo se conecta con el resto del sistema
 
-```mermaid
-flowchart LR
-    K["/kiosk\n(POST /api/orders)"] -->|"ORDER_CREATED"| SSE["/api/realtime\n(EventHub SSE)"]
-    KDS["/kitchen\n(Avanzar / Undo / Reabrir / Cancelar)"] -->|"ORDER_STATUS_CHANGED\n(con order completo)"| SSE
-    SSE -->|"realtimeClient.ts\n(backoff 3s + resync)"| B["/board\n(boardState.ts + orderLifecycle.ts)"]
-    B -->|"toPublicBoardTicket()\n(cero precios/tokens)"| P["Columna Izquierda:\nPreparando (created_at ASC)"]
-    B -->|"didTransitionToReady()\n(pulso 8s + chime opcional)"| R["Columna Derecha:\n¡Listo para recoger! (updated_at DESC)"]
-```
+![Mapa de flujo — Bloque 3: Pantalla pública de turnos /board](./assets/bloque-03-flow.svg)
 
 - **Reutiliza Bloque 1 (`realtimeClient.ts`):** se reconecta automáticamente cada `3000 ms` ante cortes de Wi-Fi y resincroniza con `GET /api/orders` en `onOpen({ isReconnect: true })`, `focus` y `visibilitychange`.
 - **Reutiliza Bloque 2 (`orderLifecycle.ts`, `audio.ts`, `wakeLock.ts`):** los mismos reducers SSE del KDS garantizan que un **Deshacer** (`READY → IN_PREP`) devuelva el turno a *Preparando*, un **Entregado**/`CANCELLED` lo retire al instante, y un **Reabrir** (`SERVED → READY`) lo reinserte en *¡Listo para recoger!* con su animación de 8 segundos.

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 260" width="100%" style="max-width:1080px;height:auto;display:block;" role="img" aria-label="Bloque 8: Módulo financiero y rentabilidad (/finance)">
+  <title>Bloque 8: Módulo financiero y rentabilidad (/finance)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a3a3a3" />
+    </marker>
+    <style>
+      .node-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; fill: #f5f5f5; }
+      .node-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 400; fill: #a3a3a3; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #b8b8b8; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="1079" height="259" rx="14" fill="#141414" stroke="#262626" stroke-width="1" />
+  <path d="M 242 114 L 294 114" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 508 114 L 560 114" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 784 114 L 836 114" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <g>
+    <rect x="232" y="51" width="72" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="268" y="66" text-anchor="middle" class="edge-label">snapshot</text>
+  </g>
+  <g>
+    <rect x="501" y="51" width="66" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="534" y="66" text-anchor="middle" class="edge-label">reporte</text>
+  </g>
+  <g>
+    <rect x="774" y="51" width="72" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="810" y="66" text-anchor="middle" class="edge-label">JSON/SSE</text>
+  </g>
+  <g>
+    <rect x="28" y="82" width="214" height="64" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="135" y="110" text-anchor="middle" class="node-title">8.1 Schema v8</text>
+    <text x="135" y="126" text-anchor="middle" class="node-sub">unit_cost NULL + expenses</text>
+  </g>
+  <g>
+    <rect x="294" y="82" width="214" height="64" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="401" y="110" text-anchor="middle" class="node-title">8.2 analytics.ts</text>
+    <text x="401" y="126" text-anchor="middle" class="node-sub">BCG, What-If, CSV BOM</text>
+  </g>
+  <g>
+    <rect x="560" y="82" width="224" height="64" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="672" y="110" text-anchor="middle" class="node-title">8.3 /api/finance/*</text>
+    <text x="672" y="126" text-anchor="middle" class="node-sub">prorrateo combo_discount</text>
+  </g>
+  <g>
+    <rect x="836" y="82" width="216" height="64" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="944" y="110" text-anchor="middle" class="node-title">8.4 /finance UI</text>
+    <text x="944" y="126" text-anchor="middle" class="node-sub">7 paneles + HTTP test #9</text>
+  </g>
+</svg>

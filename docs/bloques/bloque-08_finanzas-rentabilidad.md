@@ -20,12 +20,7 @@ El Bloque 8 cierra el roadmap convirtiendo los pedidos y calificaciones de los B
 
 ## 2. Cómo se conectan los subpuntos entre sí
 
-```mermaid
-flowchart LR
-    S81["8.1 Schema v8 + costSnapshot.ts\n(unit_cost NULL, snapshot,\nexpenses)"] --> S82["8.2 lib/finance/analytics.ts\n(BCG, What-If, CSV BOM,\nvalidadores)"]
-    S82 --> S83["8.3 APIs /api/finance/*\n+ fix 0082d56 prorrateo\ncombo_discount"]
-    S83 --> S84["8.4 /finance UI (7 paneles)\n+ enlaces /admin y /\n+ HTTP test #9"]
-```
+![Mapa de flujo — Bloque 8: Finanzas y rentabilidad /finance](./assets/bloque-08-flow.svg)
 
 - **8.1 → 8.2:** garantiza datos honestos (`NULL` preservado como `pending_cost`) e inmutables en `order_items.unit_cost_snapshot`.
 - **8.2 → 8.3 (incluyendo `0082d56`):** reutiliza validadores y `computeOrderCostedNetRevenue` para mantener cuadrada la fórmula `Ganancia Bruta = Ingresos Netos − COGS` tanto en período actual como anterior.

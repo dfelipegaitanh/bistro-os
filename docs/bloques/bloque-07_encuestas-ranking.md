@@ -19,11 +19,7 @@ El Bloque 7 cierra el ciclo de retroalimentación post-entrega del restaurante p
 
 ## 2. Cómo se conectan los 3 subpuntos entre sí
 
-```mermaid
-flowchart LR
-    S71["7.1 Schema v7 + ratings.ts\n(rating_token, order/item_ratings,\nRATING_SUBMITTED, menu LEFT JOIN)"] --> S72["7.2 /api/rate/[token] + UI\n(FOR UPDATE, 404/409/400,\nRatingForm móvil 4 estados)"]
-    S72 --> S73["7.3 Integración total + tests\n(/kiosk badges/filtro, /kitchen link,\nAdminRatingsPanel, HTTP test #8)"]
-```
+![Mapa de flujo — Bloque 7: Encuestas y ranking 1–5★](./assets/bloque-07-flow.svg)
 
 - **7.1 → 7.2:** define el modelo relacional, el guard `MIN_RATING_VOTES = 3` y el aislamiento del token privado sobre los que se apoyan `getOrderForRating` y `submitOrderRating`.
 - **7.2 → 7.3:** cada voto exitoso (`201`) dispara `RATING_SUBMITTED` vía `eventHub`, actualizando de inmediato los promedios del menú en `/kiosk` y las métricas de `AdminRatingsPanel` en `/admin`.

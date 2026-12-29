@@ -19,14 +19,7 @@ Este bloque histórico documenta la construcción del **Manual Visual de Cocina*
 
 ## 2. Cómo se conectan los commits entre sí
 
-```mermaid
-flowchart LR
-    REC["e3b33f7 + 9b3f145\nManual /recipes +\nlib/recipes/data/*"] --> BASES["419b97b\n15 platos + SHARED_BASES +\nSauceQuickHoverCard"]
-    BASES --> ROUTE["235187f\nRuta dedicada\n/recipes/bases"]
-    ROUTE --> URL["f61eb96\nFiltros en URL\nbuildRecipesQuerySuffix"]
-    URL --> PIZZAS["f7fcc1e\n10 Pizzas + Schema v5 +\nsoporte masa"]
-    PIZZAS --> TESTS["22a5797\ntests/recipes.test.ts\n(68 platos / 30 bases)"]
-```
+![Mapa de flujo — Hist-03: Recetario visual, bases, pizzas y tests](./assets/hist-03-flow.svg)
 
 - Cada iteración consolidó la estructura de datos tipada en [`lib/recipes/`](../../lib/recipes/) como fuente única de verdad pedagógica, conectada 1:1 con los IDs de [`lib/db/seed.sql`](../../lib/db/seed.sql).
 - Sobre esta base nació en `innovations` el puente desde `/kitchen` (`RecipeQuickDrawer` en Bloque 2) y la calculadora de producción por lotes (`/recipes/prep` en Bloque 6).
