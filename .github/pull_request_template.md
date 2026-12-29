@@ -1,15 +1,22 @@
 ## Summary
-- 
+
+<!-- What this PR solves and the branch context (always into main via PR from dev/feature). -->
 
 ## Changes
-- 
+
+<!-- Group by commit or functional area using short hashes. -->
+- `<hash>`: 
 
 ## Verification
-- [ ] `npm test && npx tsc --noEmit` passed
-- [ ] `npm run test:integration` passed (when touching orders, DB, API, admin, ratings, or finance)
-- [ ] `node .agents/skills/bloque-guide/scripts/verify-bloque-guides.mjs` passed (when touching `docs/bloques/` or `docs/commits/`)
 
-## Bistro OS Checklist
-- [ ] Work comes from `dev` (or a feature branch from `dev`), never direct commits/pushes to `main`
-- [ ] No secrets (`.env`), local database files (`data/pglite_db`), or `.next/` committed
-- [ ] `README.md` evaluated per `.agents/rules/sync_readme.md`
+<!-- Replace with the actual results run before opening this PR. -->
+- `npm test`: <!-- e.g. 106/106 pass (0 fail) -->
+- `npx tsc --noEmit`: <!-- e.g. 0 errors -->
+- `npm run test:integration`: <!-- optional — when touching orders, DB, APIs, admin, ratings, or finance -->
+
+## Documentation
+
+<!-- Optional: remove lines that do not apply to this PR. -->
+- `docs/commits/`: <!-- if specific commits were documented -->
+- `docs/bloques/`: <!-- if a block/flow summary with dark-mode SVG was added/updated -->
+- `README.md`: <!-- if updated per .agents/rules/sync_readme.md -->
