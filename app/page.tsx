@@ -60,7 +60,7 @@ export default function HomePage() {
                 }`}
               />
               <span className="text-[11px] font-mono">
-                {sseConnected === true ? 'SSE Conectado' : 'SSE Desconectado'}
+                {sseConnected === true ? 'En vivo' : 'Sin Conexion'}
               </span>
             </div>
           </div>
