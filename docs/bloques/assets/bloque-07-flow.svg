@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 260" width="100%" style="max-width:1080px;height:auto;display:block;" role="img" aria-label="Bloque 7: Encuestas y ranking 1–5★ (/rate/[token])">
+  <title>Bloque 7: Encuestas y ranking 1–5★ (/rate/[token])</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a3a3a3" />
+    </marker>
+    <style>
+      .node-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; fill: #f5f5f5; }
+      .node-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 400; fill: #a3a3a3; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #b8b8b8; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="1079" height="259" rx="14" fill="#141414" stroke="#262626" stroke-width="1" />
+  <path d="M 322 114 L 392 114" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 688 114 L 758 114" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <g>
+    <rect x="293" y="51" width="128" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="357" y="66" text-anchor="middle" class="edge-label">RATING_SUBMITTED</text>
+  </g>
+  <g>
+    <rect x="675" y="51" width="96" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="723" y="66" text-anchor="middle" class="edge-label">SSE + badges</text>
+  </g>
+  <g>
+    <rect x="28" y="82" width="294" height="64" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="175" y="110" text-anchor="middle" class="node-title">7.1 Schema v7 + ratings.ts</text>
+    <text x="175" y="126" text-anchor="middle" class="node-sub">rating_token, order/item_ratings, JOIN</text>
+  </g>
+  <g>
+    <rect x="392" y="82" width="296" height="64" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="540" y="110" text-anchor="middle" class="node-title">7.2 /api/rate/[token] + UI</text>
+    <text x="540" y="126" text-anchor="middle" class="node-sub">FOR UPDATE, 404/409/400, móvil 4 estados</text>
+  </g>
+  <g>
+    <rect x="758" y="82" width="294" height="64" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="905" y="110" text-anchor="middle" class="node-title">7.3 Integración + Test #8</text>
+    <text x="905" y="126" text-anchor="middle" class="node-sub">/kiosk ★, /kitchen link, AdminRatings</text>
+  </g>
+</svg>

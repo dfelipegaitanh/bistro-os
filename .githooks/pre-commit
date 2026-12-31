@@ -1,0 +1,14 @@
+#!/usr/bin/env sh
+# Local guardrail: block direct commits when on branch 'main'.
+# All work must happen on 'dev' (or feature branches cut from 'dev') and enter
+# 'main' strictly via Pull Request.
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+
+if [ "$branch" = "main" ]; then
+  echo "ERROR: Direct commits to 'main' are blocked by .githooks/pre-commit." >&2
+  echo "Switch to 'dev' (or a feature branch from 'dev') and open a Pull Request into 'main'." >&2
+  exit 1
+fi
+
+exit 0

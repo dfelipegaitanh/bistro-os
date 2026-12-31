@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Bistro POS — Experiencia Gastronómica',
+  title: 'Bistro OS — Experiencia Gastronómica',
   description: 'Gestión moderna de comandas en tiempo real, tablet de autoservicio y KDS.',
   other: {
     'color-scheme': 'dark',

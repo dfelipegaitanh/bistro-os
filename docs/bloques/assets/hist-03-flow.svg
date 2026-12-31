@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 300" width="100%" style="max-width:1080px;height:auto;display:block;" role="img" aria-label="Hist-03: Manual Visual /recipes, /recipes/bases, Pizzas Carnívoras y Tests">
+  <title>Hist-03: Manual Visual /recipes, /recipes/bases, Pizzas Carnívoras y Tests</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a3a3a3" />
+    </marker>
+    <style>
+      .node-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; fill: #f5f5f5; }
+      .node-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 400; fill: #a3a3a3; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #b8b8b8; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="1079" height="299" rx="14" fill="#141414" stroke="#262626" stroke-width="1" />
+  <path d="M 314 78 L 394 78" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 680 78 L 760 78" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 906 106 L 906 146 L 171 146 L 171 188" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 314 216 L 394 216" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 680 216 L 760 216" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+
+  <g>
+    <rect x="28" y="50" width="286" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="171" y="74" text-anchor="middle" class="node-title">e3b33f7 + 9b3f145</text>
+    <text x="171" y="90" text-anchor="middle" class="node-sub">/recipes + lib/recipes/data/*</text>
+  </g>
+  <g>
+    <rect x="394" y="50" width="286" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="537" y="74" text-anchor="middle" class="node-title">419b97b · SHARED_BASES</text>
+    <text x="537" y="90" text-anchor="middle" class="node-sub">15 platos + SauceQuickHoverCard</text>
+  </g>
+  <g>
+    <rect x="760" y="50" width="292" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="906" y="74" text-anchor="middle" class="node-title">235187f · /recipes/bases</text>
+    <text x="906" y="90" text-anchor="middle" class="node-sub">biblioteca dedicada + navbar</text>
+  </g>
+  <g>
+    <rect x="28" y="188" width="286" height="56" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="171" y="212" text-anchor="middle" class="node-title">f61eb96 · Filtros en URL</text>
+    <text x="171" y="228" text-anchor="middle" class="node-sub">buildRecipesQuerySuffix()</text>
+  </g>
+  <g>
+    <rect x="394" y="188" width="286" height="56" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="537" y="212" text-anchor="middle" class="node-title">f7fcc1e · 10 Pizzas (v5)</text>
+    <text x="537" y="228" text-anchor="middle" class="node-sub">soporte masa / doughs</text>
+  </g>
+  <g>
+    <rect x="760" y="188" width="292" height="56" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="906" y="212" text-anchor="middle" class="node-title">22a5797 · recipes.test.ts</text>
+    <text x="906" y="228" text-anchor="middle" class="node-sub">68 platos · 30 bases · reglas</text>
+  </g>
+</svg>

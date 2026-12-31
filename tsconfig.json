@@ -31,5 +31,5 @@
     "types/**/*.ts",
     ".next/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "tests", "scripts"]
+  "exclude": ["node_modules", "tests", "scripts", "scratch"]
 }

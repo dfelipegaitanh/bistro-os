@@ -24,3 +24,6 @@ data/pglite_sandbox/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Temporary / scratch copies
+/scratch/

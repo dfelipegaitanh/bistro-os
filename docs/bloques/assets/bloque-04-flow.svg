@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 360" width="100%" style="max-width:1080px;height:auto;display:block;" role="img" aria-label="Bloque 4: Persistencia localStorage, notas, exclusiones reales y extras de pizza">
+  <title>Bloque 4: Persistencia localStorage, notas, exclusiones reales y extras de pizza</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#a3a3a3" />
+    </marker>
+    <style>
+      .node-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 600; fill: #f5f5f5; }
+      .node-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 400; fill: #a3a3a3; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 500; fill: #b8b8b8; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="1079" height="359" rx="14" fill="#141414" stroke="#262626" stroke-width="1" />
+  <path d="M 252 74 L 286 74 L 286 164 L 320 164" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 252 174 L 320 174" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 252 274 L 286 274 L 286 184 L 320 184" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 524 174 L 584 174" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 794 174 L 824 174 L 824 114 L 854 114" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <path d="M 824 174 L 824 234 L 854 234" fill="none" stroke="#737373" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#arrow)" />
+  <g>
+    <rect x="495" y="103" width="118" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="554" y="118" text-anchor="middle" class="edge-label">POST /api/orders</text>
+  </g>
+  <g>
+    <rect x="356" y="223" width="132" height="22" rx="4" fill="#181818" stroke="#303030" stroke-width="1" />
+    <text x="422" y="238" text-anchor="middle" class="edge-label">hydrate + reconcile</text>
+  </g>
+  <g>
+    <rect x="28" y="48" width="224" height="52" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="140" y="70" text-anchor="middle" class="node-title">4.3 Exclusiones reales</text>
+    <text x="140" y="86" text-anchor="middle" class="node-sub">68 platos (exclusions.ts)</text>
+  </g>
+  <g>
+    <rect x="28" y="148" width="224" height="52" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="140" y="170" text-anchor="middle" class="node-title">4.4 Extras por categoría</text>
+    <text x="140" y="186" text-anchor="middle" class="node-sub">Criollos vs Pizzas</text>
+  </g>
+  <g>
+    <rect x="28" y="248" width="224" height="52" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="140" y="270" text-anchor="middle" class="node-title">4.2 Notas por ítem</text>
+    <text x="140" y="286" text-anchor="middle" class="node-sub">itemNotes (&lt;=240 chars)</text>
+  </g>
+  <g>
+    <rect x="320" y="148" width="204" height="52" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="422" y="170" text-anchor="middle" class="node-title">4.1 cartStorage.ts</text>
+    <text x="422" y="186" text-anchor="middle" class="node-sub">bistro-kiosk-cart:v1</text>
+  </g>
+  <g>
+    <rect x="584" y="148" width="210" height="52" rx="5" fill="#182426" stroke="#2c5a5c" stroke-width="1.2" />
+    <text x="689" y="170" text-anchor="middle" class="node-title">4.4 Validación API</text>
+    <text x="689" y="186" text-anchor="middle" class="node-sub">validateExtrasForCategory</text>
+  </g>
+  <g>
+    <rect x="854" y="88" width="198" height="52" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="953" y="110" text-anchor="middle" class="node-title">OrderConfirmedModal</text>
+    <text x="953" y="126" text-anchor="middle" class="node-sub">without + extras + notes</text>
+  </g>
+  <g>
+    <rect x="854" y="208" width="198" height="52" rx="5" fill="#212121" stroke="#3a3a3a" stroke-width="1.2" />
+    <text x="953" y="230" text-anchor="middle" class="node-title">/kitchen + Drawer</text>
+    <text x="953" y="246" text-anchor="middle" class="node-sub">tacha exclusiones y notas</text>
+  </g>
+</svg>
