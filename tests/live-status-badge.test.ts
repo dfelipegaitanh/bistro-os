@@ -92,3 +92,11 @@ test('LiveStatusBadge and useRealtimeStatus reuse createRealtimeSubscription wit
   assert.match(hookSrc, /createSharedRealtimeStatusHub/);
   assert.match(badgeSrc, /getLiveStatusPresentation/);
 });
+
+test('LiveStatusBadge is mounted globally in app/layout.tsx and home page opens zero duplicate SSE connections', () => {
+  const layoutSrc = fs.readFileSync(path.join(process.cwd(), 'app/layout.tsx'), 'utf-8');
+  const homeSrc = fs.readFileSync(path.join(process.cwd(), 'app/page.tsx'), 'utf-8');
+
+  assert.match(layoutSrc, /<LiveStatusBadge\s+enabled/);
+  assert.doesNotMatch(homeSrc, /new\s+EventSource\s*\(/);
+});

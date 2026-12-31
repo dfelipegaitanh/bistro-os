@@ -1,26 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { ALL_RECIPES, RECIPE_CATEGORIES } from '@/lib/recipes';
 
 export default function HomePage() {
-  const [sseConnected, setSseConnected] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    let es: EventSource | null = null;
-    try {
-      es = new EventSource('/api/realtime');
-      es.onopen = () => setSseConnected(true);
-      es.onerror = () => setSseConnected(false);
-    } catch {
-      setSseConnected(false);
-    }
-    return () => {
-      if (es) es.close();
-    };
-  }, []);
-
   return (
     <main className="min-h-screen bg-[#09090b] text-neutral-200 flex flex-col font-sans selection:bg-amber-500/20 selection:text-amber-300 relative overflow-hidden">
       {/* Ambient Glow */}
@@ -51,18 +35,6 @@ export default function HomePage() {
               <span>Explorador BD</span>
             </Link>
             */}
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.03] border border-white/[0.06] text-neutral-400">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  sseConnected === true
-                    ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)] animate-pulse'
-                    : 'bg-neutral-600'
-                }`}
-              />
-              <span className="text-[11px] font-mono">
-                {sseConnected === true ? 'En vivo' : 'Sin Conexion'}
-              </span>
-            </div>
           </div>
         </div>
       </nav>
