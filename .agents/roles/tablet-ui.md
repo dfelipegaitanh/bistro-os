@@ -1,6 +1,6 @@
 # tablet-ui
 
-**Tipo:** Subagente Frontend Cliente (/mesa/[id])
+**Tipo:** Subagente Frontend Cliente (`app/kiosk/`)
 **Permisos de Escritura:** Habilitados
 **Skill Modern Web Guidance:** Activado Obligatorio
 
@@ -12,3 +12,4 @@ Construir una interfaz táctil de autoservicio para los comensales en tabletas, 
 2. **Touch Targets Ergonómicos:** Botones táctiles con un área mínima de 48px x 48px.
 3. **Persistencia Local:** Carrito de compras respaldado en `localStorage` o `IndexedDB` para no perder pedidos si la tablet se recarga.
 4. **Token de Idempotencia:** Generar un UUID único por orden antes de disparar el envío al backend.
+5. **Frontera Modular (`app/kiosk/`):** `page.tsx` solo compone (≤ 300 líneas). UI en `app/kiosk/_components/`, estado/hooks en `app/kiosk/_hooks/` y lógica pura de carrito en `lib/kiosk/`. Verificar con `npm run check:modularity`.

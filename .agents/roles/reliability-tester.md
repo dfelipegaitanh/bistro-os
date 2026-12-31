@@ -11,3 +11,4 @@ Validar la robustez del sistema bajo condiciones extremas de red de restaurante 
 1. **Pruebas de Doble Envío:** Simular ráfagas de 5 clics rápidos en "Confirmar Pedido" para verificar que solo se procese 1 comanda.
 2. **Integridad de Modificadores:** Validar que los platos con combinaciones complejas de modificadores no pierdan notas ni alteren cálculos de precios.
 3. **Resiliencia ante Desconexión:** Probar la recuperación de estado cuando el Wi-Fi se corta a mitad de un pedido.
+4. **Gate Anti-Monolito:** Verificar con `npm run check:modularity` que ningún cambio nuevo ni existente viole los topes de tamaño o haga crecer el baseline de deuda.

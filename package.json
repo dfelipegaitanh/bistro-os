@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint",
+    "check:modularity": "node scripts/check-modularity.mjs",
     "db:seed": "node --experimental-strip-types scripts/seed.ts",
     "test": "node --experimental-strip-types --test tests/**/*.test.ts",
     "test:integration": "node scripts/run-integration-tests.mjs",
