@@ -47,3 +47,4 @@ export function useRealtimeStatus(options: UseRealtimeStatusOptions = {}): boole
 
   return enabled ? connected : null;
 }
+

@@ -33,7 +33,7 @@ export function LiveStatusBadge({
     <div
       role="status"
       aria-live="polite"
-      className={`inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.03] border border-white/[0.08] text-neutral-300 ${className}`.trim()}
+      className={`inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0c0c10]/95 backdrop-blur-md border border-white/[0.12] text-neutral-200 ${className}`.trim()}
     >
       <span
         className={`w-2 h-2 rounded-full ${
@@ -46,3 +46,4 @@ export function LiveStatusBadge({
     </div>
   );
 }
+
