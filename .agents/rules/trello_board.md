@@ -13,6 +13,9 @@ Cuando en este repositorio se pida leer, crear, actualizar o mover tarjetas, lis
 | Lista | List ARI |
 | --- | --- |
 | `Seguridad (Auditoría)` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b3312e3267dc9bd75d62c74` |
+| `Backlog · Recibos & WhatsApp` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b34489252d8ef29be957289` |
+| `Backlog · Producción & Pro` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b34489290a0d5be51303bf8` |
+| `Backlog · Diferenciadores (Moat)` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b344893ae121bfad31176aa` |
 | `Por hacer` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fcbe4d4c7c86721716b` |
 | `En progreso` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fccc8827b8d48d48697` |
 | `En revisión` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fccd9991e40d318d78a` |
@@ -20,6 +23,12 @@ Cuando en este repositorio se pida leer, crear, actualizar o mover tarjetas, lis
 
 ## Etiquetas creadas
 - `Seguridad` (rojo): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fcd2b3ff46533978e8f`
+- `P0 · Urgente` (rojo): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc23782e`
+- `P1 · Alto` (naranja): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc23782d`
+- `P2 · Medio` (amarillo): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc23782c`
+- `P3 · Moat` (verde): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc23782b`
+- `Recibos & WS` (azul): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc237830`
+- `Infra & Ops` (morado): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc23782f`
 
 ## Convenciones de uso
 1. Antes de llamar cualquier tool `trelloRead*`, `trelloWrite*` o `trelloSearch`, cargar la skill `trello-use`.
