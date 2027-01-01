@@ -27,3 +27,6 @@ yarn-error.log*
 
 # Temporary / scratch copies
 /scratch/
+
+# VS Code
+.vscode/

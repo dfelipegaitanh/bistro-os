@@ -101,7 +101,7 @@ export default function HomePage() {
                   Terminal de Entrada
                 </span>
                 <h2 className="text-2xl font-serif font-medium text-white group-hover:text-amber-200 transition-colors">
-                  Kiosko de Autoservicio (/kiosk)
+                  Kiosko de Autoservicio
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
                   Catálogo táctil con las {RECIPE_CATEGORIES.length} categorías: Hamburguesas criollas, perros calientes, salchipapas, pizzas carnívoras, acompañamientos, bebidas y postres en CAD. Tap directo para añadir y generación instantánea de ticket de turno.
@@ -110,7 +110,6 @@ export default function HomePage() {
             </div>
 
             <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="text-neutral-500 font-mono">Entrada Comensales</span>
               <span className="text-amber-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Kiosko →
               </span>
@@ -133,7 +132,7 @@ export default function HomePage() {
                   Estación de Despacho
                 </span>
                 <h2 className="text-2xl font-serif font-medium text-white group-hover:text-amber-200 transition-colors">
-                  Pantalla de Cocina (/kitchen)
+                  Pantalla de Cocina
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
                   Tablero Kanban conectado por SSE. Timbre de audio sintetizado con Web Audio API en cada nuevo pedido, semáforo de tiempos por ticket y avance de estado con un clic.
@@ -142,7 +141,6 @@ export default function HomePage() {
             </div>
 
             <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="text-neutral-500 font-mono">SSE en Tiempo Real</span>
               <span className="text-amber-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Cocina →
               </span>
@@ -165,7 +163,7 @@ export default function HomePage() {
                   Manual de Preparación
                 </span>
                 <h2 className="text-2xl font-serif font-medium text-white group-hover:text-emerald-200 transition-colors">
-                  Manual de Recetas (/recipes)
+                  Manual de Recetas
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
                   Guía visual paso a paso para los {ALL_RECIPES.length} platos: adobos, aderezos de la casa, tiempos con temporizador, señales visuales de cocción y emplatado por capas.
@@ -174,7 +172,6 @@ export default function HomePage() {
             </div>
 
             <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="text-neutral-500 font-mono">{ALL_RECIPES.length} Platos Paso a Paso</span>
               <span className="text-emerald-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Manual →
               </span>
@@ -197,7 +194,7 @@ export default function HomePage() {
                   TV de Mostrador
                 </span>
                 <h2 className="text-2xl font-serif font-medium text-white group-hover:text-sky-200 transition-colors">
-                  Pantalla de Turnos (/board)
+                  Pantalla de Turnos
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
                   Tablero público de alto contraste legible a 4–5 metros: columnas Preparando y ¡Listo para recoger! sincronizadas por SSE sin precios ni controles.
@@ -206,7 +203,6 @@ export default function HomePage() {
             </div>
 
             <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="text-neutral-500 font-mono">Vista Pública TV</span>
               <span className="text-sky-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Turnos →
               </span>
@@ -229,7 +225,7 @@ export default function HomePage() {
                   Operación en Vivo
                 </span>
                 <h2 className="text-2xl font-serif font-medium text-white group-hover:text-rose-200 transition-colors">
-                  Panel Admin (/admin)
+                  Panel Admin
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
                   Control 86 / Agotado con un toque, ajuste de precios en CAD propagado en vivo al kiosko por SSE y KPIs diarios en horario local.
@@ -238,7 +234,6 @@ export default function HomePage() {
             </div>
 
             <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="text-neutral-500 font-mono">86, Precios y KPIs</span>
               <span className="text-rose-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Admin →
               </span>
@@ -261,7 +256,7 @@ export default function HomePage() {
                   Contabilidad Real
                 </span>
                 <h2 className="text-2xl font-serif font-medium text-white group-hover:text-teal-200 transition-colors">
-                  Finanzas & Margen (/finance)
+                  Finanzas & Margen
                 </h2>
                 <p className="text-xs md:text-sm text-neutral-400 leading-relaxed font-light">
                   COGS histórico congelado, ganancia bruta real, gastos operativos, matriz BCG cruzada con ★, curva horaria, CSV y simulador ¿Y si...?
@@ -270,7 +265,6 @@ export default function HomePage() {
             </div>
 
             <div className="pt-6 mt-6 border-t border-white/[0.06] flex items-center justify-between text-xs">
-              <span className="text-neutral-500 font-mono">Rentabilidad & BCG</span>
               <span className="text-teal-400 group-hover:translate-x-1 transition-transform flex items-center gap-1 font-medium">
                 Abrir Finanzas →
               </span>
