@@ -71,49 +71,56 @@ Detailed junior-friendly logs for each commit and block summary live in [`docs/c
 
 ---
 
-## Agent Architecture (`.agents/`)
+## Agent Architecture (`AGENTS.md` & `.agents/skills/`)
 
-This workspace includes specialized AI agent roles, automated audit rules, and a multi-agent orchestration log under `.agents/`.
+This workspace follows the Antigravity customization layout: always-on project invariants live in [`AGENTS.md`](AGENTS.md) at the repository root, and on-demand domain roles/workflows live as standardized skills under `.agents/skills/*/SKILL.md` (progressive disclosure).
 
-### How the Agents Work Together
+### How the Skills Work Together
 
 ```mermaid
 flowchart LR
-    U["User Request"] --> D["db-architect"]
+    U["User Request"] --> A0["AGENTS.md (always-on invariants)"]
+    A0 --> D["db-architect"]
     D -- "PostgreSQL / PGlite DDL + types/domain.ts" --> T["tablet-ui"]
     T -- "/kiosk UI + UUID idempotency_key + POST /api/orders" --> K["kds-engineer"]
     K -- "/kitchen SSE Kanban + TicketTimer + Web Audio" --> R["reliability-tester"]
-    R -- "Double-submit & Wi-Fi Drop Verification" --> A["auditor_arquitectura"]
-    A -- "Modularity & Kiosk -> DB -> Kitchen Coherence Audit" --> U
+    R -- "Double-submit & Wi-Fi Drop Verification" --> A["architecture-audit"]
+    A -- "Modularity Gate & Kiosk -> DB -> Kitchen Audit" --> U
 ```
 
-### 1. Core Domain Roles (`.agents/roles/`)
+### 1. Always-On Rules ([`AGENTS.md`](AGENTS.md))
 
-- **`db-architect`** ([`db-architect.md`](.agents/roles/db-architect.md))  
-  **Scope:** Data layer, SQL schemas, and TypeScript contracts.  
-  **Technical Responsibilities:** Designs relational PostgreSQL/PGlite schemas, enforces `idempotency_key` (`UUID UNIQUE`) constraints to prevent duplicate orders during unstable Wi-Fi retries, manages `order_items` (`modifiers JSONB`, `notes TEXT`, `combo_parent_id`), `orders.combo_discount`, order lifecycle states (`PENDING`, `IN_PREP`, `READY`, `SERVED`, `CANCELLED`), and keeps `types/domain.ts` synchronized with database tables.
+- **Anti-Monolith Modularity Gate (`npm run check:modularity`):** Layer line caps for `app/api/**/route.ts`, `app/**/page.tsx`, `_components/`/`_hooks/`, and `lib/` with a frozen `RATCHET_BASELINE` in `scripts/check-modularity.mjs` (excluding `lib/recipes/data/**`, `scripts/seed.ts`, `types/**`, `tests/**`, and `*.d.ts`).
+- **Branch Protection:** Work on `dev` or feature branches (no direct commits/pushes to `main`; enforced locally via `.githooks`).
+- **README Sync & `docs/` Flow Diagram Rules:** Automatically sync affected `README.md` sections when routes, APIs, schema, business rules, scripts, or agent architecture change; enforce dark-mode SVGs in `docs/bloques/` via `bloque-guide`.
 
-- **`tablet-ui`** ([`tablet-ui.md`](.agents/roles/tablet-ui.md))  
-  **Scope:** Customer-facing ordering interfaces (`/kiosk`).  
-  **Technical Responsibilities:** Builds touch-ergonomic UIs (minimum `48px x 48px` hit targets), modular cart state (`lib/kiosk/cart.ts`, `useKioskCart.ts`), per-unit combo slot configuration, native HTML5 `<dialog>` / Popover API overlays, and client-generated UUID v4 idempotency tokens prior to `POST /api/orders` dispatch.
+### 2. On-Demand Skills (`.agents/skills/`)
 
-- **`kds-engineer`** ([`kds-engineer.md`](.agents/roles/kds-engineer.md))  
-  **Scope:** Real-time Kitchen Display System (`/kitchen`).  
-  **Technical Responsibilities:** Implements low-latency order boards over SSE (`/api/realtime`), renders combo parent-child trees and modifier/notes badges, synthesizes dual-tone notification chimes via the **Web Audio API** (zero external audio files), and isolates 1-second ticking inside memoized `<TicketTimer />` badges (`<5m` green, `5–10m` amber, `>=10m` red).
+- **`db-architect`** ([`SKILL.md`](.agents/skills/db-architect/SKILL.md))  
+  **Scope:** Data layer (`lib/db/`), SQL schemas (`lib/db/schema.sql`), and TypeScript contracts (`types/`).  
+  **Technical Responsibilities:** Enforces `idempotency_key` (`UUID UNIQUE`), `order_items` (`modifiers JSONB`, `notes TEXT`, `combo_parent_id`, `unit_price`, `unit_cost_snapshot`), order lifecycle states (`PENDING`, `IN_PREP`, `READY`, `SERVED`, `CANCELLED`), and keeps `lib/db/queries.ts` frozen by placing new queries in domain modules.
 
-- **`reliability-tester`** ([`reliability-tester.md`](.agents/roles/reliability-tester.md))  
-  **Scope:** Concurrency, data integrity, and network resilience.  
-  **Technical Responsibilities:** Validates system behavior under hostile restaurant conditions—burst double-submit tests (5 rapid clicks confirming only 1 order is persisted), modifier/pricing consistency, and client state recovery across mid-order network drops.
+- **`tablet-ui`** ([`SKILL.md`](.agents/skills/tablet-ui/SKILL.md))  
+  **Scope:** Customer-facing ordering interfaces (`app/kiosk/`) and pure cart domain logic (`lib/kiosk/`).  
+  **Technical Responsibilities:** Enforces touch-ergonomic UIs (minimum `48px x 48px` targets), native HTML5 `<dialog>` / Popover API overlays, `localStorage` cart persistence (`lib/kiosk/cartStorage.ts`), client-generated UUID v4 idempotency tokens, and `app/kiosk/` modularity boundaries.
 
-### 2. Automated Rules (`.agents/rules/`)
+- **`kds-engineer`** ([`SKILL.md`](.agents/skills/kds-engineer/SKILL.md))  
+  **Scope:** Real-time Kitchen Display System (`app/kitchen/`) and SSE updates (`/api/realtime`).  
+  **Technical Responsibilities:** Uses memoized `<TicketTimer />` badges (`<5m` green, `5–10m` amber, `>=10m` red), **Web Audio API** notification chimes (zero external MP3s), Wake Lock / View Transitions APIs, and `app/kitchen/` modularity boundaries.
 
-- **`auditor_arquitectura`** ([`auditor_arquitectura.md`](.agents/rules/auditor_arquitectura.md))  
-  **Scope:** Structural code reviews and architectural coherence.  
-  **Technical Responsibilities:** Invoked after structural refactors or on demand to audit component modularity, Next.js App Router boundaries (Server vs. Client components, pure domain hooks), end-to-end state coherence (`kiosk -> DB -> KDS`), atomic database mutations, and touch UX performance. Explicitly excludes security/auth and test-suite audits during rapid prototyping.
+- **`reliability-tester`** ([`SKILL.md`](.agents/skills/reliability-tester/SKILL.md))  
+  **Scope:** Concurrency, data integrity, and network resilience (`npm test`, `npm run test:integration`, `npm run check:modularity`).  
+  **Technical Responsibilities:** Validates burst double-submit protection (5 rapid clicks confirming only 1 order is persisted), modifier/combo/pricing consistency, and offline/Wi-Fi recovery.
 
-- **`sync_readme`** ([`sync_readme.md`](.agents/rules/sync_readme.md))  
-  **Scope:** Keeping `README.md` aligned with significant codebase changes.  
-  **Technical Responsibilities:** Automatically updates only the affected sections of `README.md` (in English) whenever routes, APIs, DB schema/version, catalog/base counts, key business rules, scripts, or `.agents/` rules change—skipping minor CSS, copy, or internal refactors.
+- **`architecture-audit`** ([`SKILL.md`](.agents/skills/architecture-audit/SKILL.md))  
+  **Scope:** Structural code reviews and architectural coherence (replaces the legacy `auditor_arquitectura` rule).  
+  **Technical Responsibilities:** Runs `npm run check:modularity`, reviews Next.js App Router boundaries and end-to-end state coherence (`kiosk -> DB -> KDS`), and enforces direct critiques with actionable refactors. Explicitly excludes security/auth and test-suite audits unless requested.
+
+- **`bloque-guide`** ([`SKILL.md`](.agents/skills/bloque-guide/SKILL.md))  
+  **Scope:** Dark-mode SVG flow diagrams for `docs/bloques/*.md` and strict relative-link validation (`verify-bloque-guides.mjs`).
+
+- **`trello-board`** ([`SKILL.md`](.agents/skills/trello-board/SKILL.md))  
+  **Scope:** Board, list, and label ARIs for the project's **Bristo OS** Trello board (loaded only when working with Trello).
 
 ### 3. Multi-Agent Teamwork Workspace (`.agents/teamwork/`)
 

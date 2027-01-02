@@ -19,4 +19,4 @@
 <!-- Optional: remove lines that do not apply to this PR. -->
 - `docs/commits/`: <!-- if specific commits were documented -->
 - `docs/bloques/`: <!-- if a block/flow summary with dark-mode SVG was added/updated -->
-- `README.md`: <!-- if updated per .agents/rules/sync_readme.md -->
+- `README.md`: <!-- if updated per AGENTS.md -->
