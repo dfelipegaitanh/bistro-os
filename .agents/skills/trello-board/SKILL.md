@@ -1,6 +1,14 @@
-# Regla de Tablero Trello del Proyecto (`Bristo OS`)
+---
+name: trello-board
+description: >-
+  Project-specific Trello board reference (ARIs, lists, and labels) for the Bristo OS board. Use whenever reading, creating, updating, or moving cards, lists, or tasks in Trello for this repository.
+---
 
-Cuando en este repositorio se pida leer, crear, actualizar o mover tarjetas, listas o tareas en **Trello**, se debe usar **exclusivamente** el tablero **Bristo OS** como fuente de verdad (no crear tableros nuevos ni usar el Inbox salvo que el usuario lo pida explícitamente).
+# Tablero Trello del Proyecto (`Bristo OS`)
+
+Usar **exclusivamente** el tablero **Bristo OS** como fuente de verdad (no crear tableros nuevos ni usar el Inbox salvo orden explícita del usuario).
+
+> Prerrequisito obligatorio: antes de llamar cualquier tool `trelloRead*`, `trelloWrite*` o `trelloSearch`, cargar la skill `trello-use`.
 
 ## Referencia del tablero
 - **Nombre:** `Bristo OS`
@@ -13,6 +21,7 @@ Cuando en este repositorio se pida leer, crear, actualizar o mover tarjetas, lis
 | Lista | List ARI |
 | --- | --- |
 | `En progreso` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fccc8827b8d48d48697` |
+| `Bloqueado` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b387fd0082accfe06ad7632` |
 | `Core & Fixes` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b330fcbe4d4c7c86721716b` |
 | `Recibos & WhatsApp` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b34489252d8ef29be957289` |
 | `Producción & Pro` | `ari:cloud:trello::list/workspace/60c12c4bad942d66ca2b2ecb/6b34489290a0d5be51303bf8` |
@@ -30,7 +39,6 @@ Cuando en este repositorio se pida leer, crear, actualizar o mover tarjetas, lis
 - `Infra & Ops` (morado): `ari:cloud:trello::label/workspace/60c12c4bad942d66ca2b2ecb/6b330fc4c818bdb6dc23782f`
 
 ## Convenciones de uso
-1. Antes de llamar cualquier tool `trelloRead*`, `trelloWrite*` o `trelloSearch`, cargar la skill `trello-use`.
-2. Usar siempre ARIs (no URLs ni short links en operaciones de escritura).
-3. Si el tablero cambió de listas o etiquetas en Trello, refrescar con `trelloReadList` (`list_by_board`) o `trelloReadBoard` (`list_labels`) antes de escribir y mantener esta tabla actualizada.
-4. Para bugs o riesgos críticos, incluir archivo(s) afectado(s), impacto y pasos de solución concretos en la descripción de la tarjeta.
+1. Usar siempre ARIs (no URLs ni short links en operaciones de escritura).
+2. Si el tablero cambió de listas o etiquetas en Trello, refrescar con `trelloReadList` (`list_by_board`) o `trelloReadBoard` (`list_labels`) antes de escribir y actualizar este archivo.
+3. Para bugs o riesgos críticos, incluir archivo(s) afectado(s), impacto y pasos de solución concretos en la descripción de la tarjeta.
