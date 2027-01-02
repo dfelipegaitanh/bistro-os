@@ -1,6 +1,6 @@
 # Bistro OS — Instrucciones de Agentes (`AGENTS.md`)
 
-Reglas siempre activas para **Bistro OS** (Next.js App Router + TypeScript + PostgreSQL/PGlite). Para guías detalladas de cada dominio o flujo, **carga el skill correspondiente** en `.agents/skills/` antes de ejecutar cambios.
+Reglas siempre activas para **Bistro OS** (Next.js App Router + TypeScript + PostgreSQL/PGlite). Para contexto de dominio, contratos y trampas conocidas, **entra primero por `.agents/brain/INDEX.md`** (carga selectiva). Para procedimientos por dominio, carga el skill correspondiente en `.agents/skills/`.
 
 ---
 
@@ -62,3 +62,9 @@ Toda documentación de bloques o flujos en `docs/bloques/` y `docs/commits/` **n
 | Auditorías de arquitectura, modularidad y coherencia Kiosko↔DB↔Cocina | `architecture-audit` |
 | Diagramas SVG en `docs/bloques/` y validación de `docs/` | `bloque-guide` |
 | Leer, crear o mover tarjetas en Trello (`Bristo OS`) | `trello-board` |
+| Cerrar una feature, fix o refactor (sincronizar `.agents/brain/`) | `brain-learning-loop` |
+
+## 6. Memoria Operativa (`.agents/brain/`)
+
+- Hechos de dominio, contratos entre capas/módulos (órdenes, kiosko, cocina/board, admin, finanzas, ratings, recetas, DB), ADRs, deuda congelada y foco activo viven en `.agents/brain/` (ver `.agents/brain/INDEX.md` y `.agents/brain/PROTOCOL.md`).
+- **Código gana:** no duplicar tablas, umbrales ni constantes dentro de los `SKILL.md`; si algo diverge del código real, se actualiza el Brain en la misma tarea.

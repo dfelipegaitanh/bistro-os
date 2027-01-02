@@ -71,9 +71,9 @@ Detailed junior-friendly logs for each commit and block summary live in [`docs/c
 
 ---
 
-## Agent Architecture (`AGENTS.md` & `.agents/skills/`)
+## Agent Architecture (`AGENTS.md`, `.agents/skills/` & `.agents/brain/`)
 
-This workspace follows the Antigravity customization layout: always-on project invariants live in [`AGENTS.md`](AGENTS.md) at the repository root, and on-demand domain roles/workflows live as standardized skills under `.agents/skills/*/SKILL.md` (progressive disclosure).
+This workspace follows the Antigravity customization layout: always-on project invariants live in [`AGENTS.md`](AGENTS.md) at the repository root, on-demand domain procedures live as standardized skills under `.agents/skills/*/SKILL.md` (progressive disclosure), and curated operational memory (domain invariants, contracts, ADRs, gotchas, and active focus) lives under [`.agents/brain/`](.agents/brain/INDEX.md).
 
 ### How the Skills Work Together
 
@@ -122,7 +122,14 @@ flowchart LR
 - **`trello-board`** ([`SKILL.md`](.agents/skills/trello-board/SKILL.md))  
   **Scope:** Board, list, and label ARIs for the project's **Bristo OS** Trello board (loaded only when working with Trello).
 
-### 3. Multi-Agent Teamwork Workspace (`.agents/teamwork/`)
+- **`brain-learning-loop`** ([`SKILL.md`](.agents/skills/brain-learning-loop/SKILL.md))  
+  **Scope:** Post-change sync procedure keeping `.agents/brain/` (`domain-truth.md`, `contracts/`, `decisions/`, `lessons/gotchas.md`, `specs/active.md`) aligned with the real codebase under strict line-count diets.
+
+### 3. Operational Brain (`.agents/brain/`)
+
+Curated reference memory loaded selectively via [`INDEX.md`](.agents/brain/INDEX.md) and governed by [`PROTOCOL.md`](.agents/brain/PROTOCOL.md) (separate from `README.md`): full schema and route inventory for all modules (`domain-truth.md`), cross-module contracts (`contracts/` — starting with `orders-kiosk-kds.md` and expanding per domain on demand), ADRs (`decisions/`), frozen ratchet debt and gotchas (`lessons/gotchas.md`), and current branch focus (`specs/active.md`).
+
+### 4. Multi-Agent Teamwork Workspace (`.agents/teamwork/`)
 
 Historical execution workspace from the initial `/teamwork` multi-agent build, containing scoped briefings, dispatches, and handoffs for:
 - **Control & Monitoring:** `orchestrator` (milestone gating), `sentinel` (stall/health monitoring), `interviewer` (requirements capture).

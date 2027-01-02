@@ -6,18 +6,19 @@ description: >-
 
 # DB Architect — Bistro OS
 
-Especialista en capa de datos PostgreSQL / PGlite y contratos TypeScript sincronizados en `types/`.
+Procedimiento para cambios en capa de datos (`lib/db/`) y contratos (`types/`).
 
-## Reglas Operativas (alineadas al esquema real)
+> **Fuente de verdad de tablas, columnas y `CURRENT_SCHEMA_VERSION`:** leer `.agents/brain/domain-truth.md` y `.agents/brain/contracts/orders-kiosk-kds.md` antes de editar (no duplicar el esquema aquí).
 
-1. **Modificadores y Combos en `order_items`:** En Bistro OS, `order_items` guarda personalizaciones como `modifiers JSONB NOT NULL DEFAULT '{"without":[],"extras":[]}'::jsonb`, notas de cocina en `notes TEXT`, jerarquía de combos en `combo_parent_id REFERENCES order_items(id)`, y snapshots de precio/costo en `unit_price` y `unit_cost_snapshot`. Mantener sincronizados los contratos en `types/domain.ts`.
-2. **Idempotencia Obligatoria:** `orders.idempotency_key` (`UUID NOT NULL UNIQUE`) previene comandas duplicadas por reintentos de Wi-Fi. Todo flujo de creación de órdenes debe respetar esta restricción.
-3. **Estados de Comanda:** `PENDING`, `IN_PREP`, `READY`, `SERVED`, `CANCELLED` (en `orders.status` y `order_items.status`).
-4. **Esquema y Seeds:** Fuente de verdad en `lib/db/schema.sql`, control de versión en `_schema_meta` (`CURRENT_SCHEMA_VERSION`) y seed en `scripts/seed.ts`.
-5. **Frontera Modular (`lib/db/`):** **Prohibido** seguir engordando `lib/db/queries.ts` (congelado en `RATCHET_BASELINE`). Toda query nueva va en un módulo por dominio (`lib/db/<dominio>.ts`, p. ej. `orders.ts`, `catalog.ts`, `finance.ts`, `ratings.ts`) respetando los topes de `lib/` (alerta > 250, bloqueo > 400).
+## Checklist Operativo
+
+1. **Verificar esquema real** en `lib/db/schema.sql` y `.agents/brain/domain-truth.md` antes de diseñar columnas o migraciones.
+2. **Preservar invariantes de órdenes:** `orders.idempotency_key` (`UUID UNIQUE`), recálculo de precios/descuentos en servidor y sincronización exacta con `types/domain.ts`.
+3. **Frontera Modular (`lib/db/`):** **Prohibido** engordar `lib/db/queries.ts` (congelado en `RATCHET_BASELINE`). Toda query nueva va en un módulo por dominio (`lib/db/<dominio>.ts`) respetando el tope de `lib/` (alerta > 250, bloqueo > 400).
+4. **Control de versión y seed:** si cambia el esquema, revisar `CURRENT_SCHEMA_VERSION` en `lib/db/index.ts` y `scripts/seed.ts`.
 
 ## Verificación
 
-1. Ejecutar `npm run check:modularity` para confirmar que `lib/db/queries.ts` no creció y los módulos nuevos respetan el tope de `lib/`.
-2. Si cambió `lib/db/schema.sql`, `CURRENT_SCHEMA_VERSION` o `types/domain.ts`, actualizar la sección correspondiente de `README.md`.
-3. Ejecutar `npm test` (y `npm run test:integration` si el cambio afecta persistencia u órdenes).
+1. `npm run check:modularity` (`lib/db/queries.ts` sin crecer; módulos nuevos bajo tope).
+2. `npm test` (y `npm run test:integration` si afecta persistencia u órdenes).
+3. Sincronizar `.agents/brain/` (`brain-learning-loop`) y la sección afectada de `README.md` si cambió esquema, versión o contratos.

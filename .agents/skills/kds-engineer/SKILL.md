@@ -6,25 +6,23 @@ description: >-
 
 # KDS Engineer — Bistro OS (`/kitchen`)
 
-Especialista en el tablero de control de comandas en tiempo real para cocina (`app/kitchen/`).
+Procedimiento para cambios en el tablero de cocina (`app/kitchen/`) y flujo SSE (`/api/realtime`).
 
-> Al trabajar con HTML/CSS/DOM o APIs web del navegador en esta ruta, consultar también la skill `modern-web-guidance`.
+> **Fuente de verdad de eventos SSE, estados y umbrales de `<TicketTimer />`:** leer `.agents/brain/domain-truth.md` y `.agents/brain/contracts/orders-kiosk-kds.md` (no duplicar constantes aquí).
+> Al trabajar con HTML/CSS/DOM o APIs del navegador, consultar también la skill `modern-web-guidance`.
 
-## Reglas Operativas (alineadas al código real)
+## Checklist Operativo
 
-1. **Semáforo Visual de Tiempos (`<TicketTimer />`):** Fuente de verdad en `app/kitchen/_components/TicketTimer.tsx` — aislado con `React.memo` y tick de 1 segundo para no re-renderizar todo el tablero:
-   - Verde (`emerald`): `< 5 min`
-   - Ámbar (`amber`): `5–10 min`
-   - Rojo pulsante (`red`): `>= 10 min`
-2. **Alertas Auditivas Sintéticas:** Generar notificación de comanda entrante usando **Web Audio API** (cero archivos MP3 externos).
-3. **Resiliencia de Pantalla y Transiciones:** Usar Screen Wake Lock API para evitar que la tablet se suspenda durante el servicio y View Transitions API para transiciones suaves entre estados (`PENDING` → `IN_PREP` → `READY` → `SERVED` / `CANCELLED`).
-4. **Tiempo Real por SSE:** Consumir actualizaciones desde `/api/realtime`, renderizando árboles padre-hijo de combos (`combo_parent_id`), exclusiones (`without`), extras y notas de cocina.
-5. **Frontera Modular (`app/kitchen/`):**
-   - `app/kitchen/page.tsx`: solo composición (alerta > 200, bloqueo > 300; heredado en ratchet — no puede crecer).
+1. **Aislamiento de render:** mantener el tick de 1 segundo encapsulado en `<TicketTimer />` (`React.memo`) para evitar re-renders del tablero completo.
+2. **Alertas auditivas nativas:** notificaciones sintéticas con **Web Audio API** (cero MP3 externos).
+3. **Resiliencia de pantalla y transiciones:** Screen Wake Lock API para mantener encendida la tablet y View Transitions API para movimientos entre carriles de estado.
+4. **Frontera Modular (`app/kitchen/`):**
+   - `app/kitchen/page.tsx`: solo composición (heredado en `RATCHET_BASELINE` — no puede crecer).
    - `app/kitchen/_components/*.tsx` y `_hooks/*.ts`: alerta > 250, bloqueo > 350.
-   - Lógica compartida / helpers puros en `lib/`.
+   - Helpers puros y estado compartido en `lib/kitchen/` o `lib/utils/`.
 
 ## Verificación
 
-1. Ejecutar `npm run check:modularity` para confirmar que `app/kitchen/page.tsx` y `RecipeQuickDrawer.tsx` no crecieron sobre su baseline.
-2. Si cambian los umbrales de `<TicketTimer />`, actualizar `README.md`.
+1. `npm run check:modularity` (`page.tsx` y `RecipeQuickDrawer.tsx` sin crecer sobre el baseline).
+2. Confirmar paridad con `.agents/brain/contracts/orders-kiosk-kds.md` (árbol `combo_parent_id`, `modifiers`, `notes`).
+3. Si cambian umbrales de `<TicketTimer />` o eventos SSE, actualizar `.agents/brain/` (`brain-learning-loop`) y `README.md`.
